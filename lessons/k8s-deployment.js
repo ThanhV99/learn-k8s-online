@@ -15,6 +15,7 @@ htbLesson("k8s-deployment", {
     {
       title: "Kiểm tra kubectl và cụm",
       text: "Trước khi triển khai, xem kubectl có nói chuyện được với cụm không và cụm có node nào sẵn sàng.",
+      say: "Trong bài này, chúng ta sẽ triển khai ứng dụng đầu tiên lên Kubernetes bằng Deployment. Nhưng trước khi triển khai, hãy chắc rằng mọi thứ đã sẵn sàng. Lệnh kubectl version và kubectl get nodes kiểm tra hai việc: kubectl có nói chuyện được với cụm không, và cụm có node nào sẵn sàng không. Các bạn thấy câu trả lời màu xanh báo có một node Ready.",
       focus: ["dev", "cp"], dim: ["proxy", "registry", "node", "pod"],
       cmd: ["kubectl version", "kubectl get nodes", "> minikube   Ready"],
       flows: [["dev", "cp", "req", "get nodes"], ["cp", "dev", "res", "1 node Ready"]],
@@ -23,6 +24,7 @@ htbLesson("k8s-deployment", {
     {
       title: "Tạo Deployment",
       text: "Deployment là bản khai báo: chạy image nào, bao nhiêu bản. Bạn gửi nó cho control plane; từ giờ control plane có trách nhiệm biến khai báo thành sự thật.",
+      say: "Deployment là một bản khai báo: chạy image nào, và chạy bao nhiêu bản. Các bạn nhìn gói tin màu cam mang lệnh tạo Deployment đi tới Control plane. Điểm quan trọng: bạn mô tả trạng thái mong muốn, chứ không ra lệnh từng bước. Kubernetes liên tục so sánh mong muốn với thực tế, rồi tự sửa phần chênh lệch.",
       focus: ["dev", "cp"], dim: ["proxy", "registry", "node", "pod"],
       cmd: ["kubectl create deployment kubernetes-bootcamp \\", "    --image=gcr.io/google-samples/kubernetes-bootcamp:v1"],
       flows: [["dev", "cp", "req", "create deployment"]],
@@ -32,18 +34,21 @@ htbLesson("k8s-deployment", {
     {
       title: "Chọn node phù hợp",
       text: "Control plane tìm node còn đủ tài nguyên và giao cho kubelet ở đó việc chạy một bản của app. Cụm minikube chỉ có 1 node nên chọn ngay.",
+      say: "Nhận khai báo xong, control plane đi tìm một node còn đủ tài nguyên. Các bạn thấy gói tin màu cam đi từ Control plane xuống Node minikube, giao cho kubelet ở đó việc chạy một bản của app. Trong cụm thật, có thể có nhiều node để chọn. Còn cụm minikube chỉ có một node, nên chọn ngay.",
       focus: ["cp", "node"], dim: ["dev", "proxy", "registry", "pod"],
       flows: [["cp", "node", "req", "chạy 1 bản"]],
     },
     {
       title: "Kéo image về node",
       text: "Node chưa có image nên kéo từ registry. Lần sau trên cùng node thì dùng luôn bản đã có.",
+      say: "Muốn chạy app thì node phải có image. Lần này node chưa có, nên các bạn thấy gói tin màu cam đi sang Registry để xin image, rồi image màu xanh được gửi về. Việc kéo image chỉ tốn thời gian ở lần đầu. Lần sau, trên cùng node đó, Kubernetes dùng luôn bản đã có.",
       focus: ["node", "registry"], dim: ["dev", "proxy", "pod"],
       flows: [["node", "registry", "req", "pull :v1"], ["registry", "node", "res", "image"]],
     },
     {
       title: "Pod chạy",
       text: "Kubelet dựng Pod, đơn vị nhỏ nhất Kubernetes quản lý, bên trong là container app. Deployment báo đã đủ 1/1.",
+      say: "Có image rồi, kubelet dựng Pod, đơn vị nhỏ nhất mà Kubernetes quản lý, bên trong là container app. Các bạn nhìn gói tin màu cam khởi động Pod bootcamp, rồi câu trả lời màu xanh báo lên Control plane là Pod đang chạy. Lệnh kubectl get deployments giờ cho thấy đã đủ một trên một bản.",
       focus: ["node", "pod", "cp"], dim: ["dev", "proxy", "registry"],
       cmd: ["kubectl get deployments", "> NAME                  READY   UP-TO-DATE   AVAILABLE", "> kubernetes-bootcamp   1/1     1            1"],
       flows: [["node", "pod", "req", "khởi động"], ["node", "cp", "res", "Pod Running"]],
@@ -53,11 +58,13 @@ htbLesson("k8s-deployment", {
     {
       title: "Pod nằm trong mạng riêng",
       text: "Pod có IP trong mạng nội bộ của cụm, từ máy bạn không gọi thẳng vào được. Muốn mở cho bên ngoài cần Service (bài 4). Tạm thời có thể đi đường vòng qua API.",
+      say: "App chạy rồi, nhưng làm sao gọi vào? Pod chỉ có địa chỉ IP trong mạng nội bộ của cụm, nên từ máy bạn không gọi thẳng vào được. Cách đúng để mở app ra ngoài là dùng Service, chúng ta sẽ học ở bài sau. Tạm thời, ta có thể đi đường vòng qua Kubernetes API.",
       focus: ["dev", "pod"], dim: ["proxy", "registry", "node", "cp"],
     },
     {
       title: "Đi vòng qua kubectl proxy",
       text: "kubectl proxy mở cổng 8001 trên máy bạn, chuyển tiếp vào Kubernetes API. API có đường dẫn để chuyển tiếp tiếp tới cổng 8080 của Pod.",
+      say: "Tóm lại cả bài: bạn khai báo Deployment, control plane chọn node, node kéo image và dựng Pod. Để thử gọi app, lệnh kubectl proxy mở cổng 8001 trên máy bạn, chuyển tiếp vào Kubernetes API, rồi tới cổng 8080 của Pod. Các bạn theo dõi gói tin màu cam đi qua từng chặng, và lời chào màu xanh quay về. Nhưng nhớ, proxy chỉ để thử khi học.",
       focus: ["proxy", "cp", "pod"], dim: ["registry", "node"],
       cmd: [
         "# cửa sổ terminal thứ 2:",

@@ -14,18 +14,21 @@ htbLesson("k8s-swap", {
     {
       title: "Swap trên node Kubernetes",
       text: "Swap cho phép dời bớt trang bộ nhớ ít dùng xuống đĩa khi RAM căng. Trước đây kubelet bắt buộc tắt swap; bài này cần Kubernetes 1.33 trở lên, dựng bằng kubeadm.",
+      say: "Bài này hướng dẫn bật swap cho một node Kubernetes. Swap cho phép dời bớt những trang bộ nhớ ít dùng xuống đĩa khi RAM căng. Trước đây, kubelet bắt buộc phải tắt swap. Giờ thì không còn như vậy, nhưng các bạn cần Kubernetes từ bản 1.33 trở lên, dựng bằng kubeadm.",
       focus: ["kubelet", "swap"], dim: ["pod", "file", "crypt"],
       stats: { swap: "tắt", enc: "—", mode: "—" },
     },
     {
       title: "Tạo file swap",
       text: "Tạo file 4GiB và chỉ cho root đọc ghi.",
+      say: "Bước đầu tiên đơn giản: tạo một file dung lượng 4 GiB làm chỗ chứa swap. Sau đó đổi quyền để chỉ root mới được đọc ghi. Lý do là swap có thể chứa bất kỳ thứ gì từng nằm trong bộ nhớ, nên không ai khác được phép nhìn vào.",
       focus: ["file"], dim: ["kubelet", "pod", "crypt", "swap"],
       cmd: ["fallocate --length 4GiB /swapfile", "chmod 600 /swapfile"],
     },
     {
       title: "Mã hoá bằng khoá ngẫu nhiên",
       text: "Trang bộ nhớ có thể chứa mật khẩu, khoá bí mật. cryptsetup bọc file bằng khoá lấy từ /dev/urandom, không lưu ở đâu cả: khởi động lại là khoá mất, dữ liệu cũ trong swap không ai đọc được nữa.",
+      say: "Trang bộ nhớ có thể chứa mật khẩu hay khoá bí mật, nên ta mã hoá swap. Các bạn nhìn gói tin màu cam đi từ file swapfile sang cryptsetup. Khoá được lấy ngẫu nhiên và không lưu ở đâu cả. Khởi động lại là khoá mất, nên dữ liệu cũ trong swap không ai đọc được nữa. Swap vốn chỉ là tạm, nên mất khoá cũng chẳng sao.",
       focus: ["file", "crypt"], dim: ["kubelet", "pod", "swap"],
       cmd: ["cryptsetup --type plain --cipher aes-xts-plain64 --key-size 256 -d /dev/urandom open /swapfile cryptswap"],
       flows: [["file", "crypt", "req", "mã hoá"]],
@@ -34,6 +37,7 @@ htbLesson("k8s-swap", {
     {
       title: "Bật swap",
       text: "Định dạng thiết bị đã mã hoá thành swap rồi bật lên; kiểm tra bằng swapon -s hoặc free -h.",
+      say: "Giờ định dạng thiết bị đã mã hoá thành swap, rồi bật lên. Gói tin màu cam đi từ cryptsetup sang cryptswap cho thấy hai bước đó. Kiểm tra bằng lệnh swapon hoặc lệnh free, các bạn sẽ thấy 4 GiB swap đang sẵn sàng.",
       focus: ["crypt", "swap"], dim: ["kubelet", "pod", "file"],
       cmd: ["mkswap /dev/mapper/cryptswap", "swapon /dev/mapper/cryptswap", "free -h", "> Swap:  4.0Gi   0B   4.0Gi"],
       flows: [["crypt", "swap", "req", "mkswap · swapon"]],
@@ -42,12 +46,14 @@ htbLesson("k8s-swap", {
     {
       title: "Bật lại sau khi khởi động",
       text: "Không có gì tự chạy lại sau reboot. Dùng một unit systemd chạy các lệnh trên lúc khởi động (với swap không mã hoá có thể thêm dòng vào /etc/fstab).",
+      say: "Chú ý: sau khi khởi động lại, không có gì tự chạy lại cả. Với swap mã hoá, các bạn dùng một unit systemd chạy lại các lệnh vừa rồi lúc khởi động. Còn nếu swap không mã hoá, chỉ cần thêm một dòng vào file fstab là đủ.",
       focus: ["file", "crypt", "swap"], dim: ["kubelet", "pod"],
       cmd: ["# /etc/fstab (swap không mã hoá):", "# /swapfile swap swap defaults 0 0"],
     },
     {
       title: "Cho kubelet dùng swap",
       text: "Trong file cấu hình kubelet: failSwapOn: false để kubelet chịu chạy khi có swap, và memorySwap.swapBehavior: LimitedSwap để Pod được dùng swap trong giới hạn. Khởi động lại kubelet.",
+      say: "Giờ đến phần Kubernetes. Trong cấu hình kubelet, đặt failSwapOn bằng false để kubelet chịu chạy khi có swap, và chọn swapBehavior là LimitedSwap để Pod được dùng swap trong giới hạn. Khởi động lại kubelet. Các bạn nhìn vòng tròn viền xanh dương từ kubelet sang cryptswap: kubelet phát hiện swap. Rồi gói tin màu cam sang Pod, cho phép Pod dùng swap.",
       focus: ["kubelet", "swap", "pod"], dim: ["file", "crypt"],
       cmd: ["# failSwapOn: false", "# memorySwap:", "#   swapBehavior: LimitedSwap", "systemctl restart kubelet.service"],
       flows: [["kubelet", "swap", "hs", "phát hiện swap"], ["kubelet", "pod", "req", "cho phép swap"]],
@@ -56,6 +62,7 @@ htbLesson("k8s-swap", {
     {
       title: "Pod dùng swap có giới hạn",
       text: "Khi RAM căng, kernel dời trang ít dùng của Pod xuống swap thay vì giết Pod ngay. Với LimitedSwap, lượng swap mỗi Pod được dùng bị giới hạn theo bộ nhớ nó yêu cầu, nên một Pod không thể chiếm hết swap.",
+      say: "Khi RAM căng, gói tin màu cam đi từ Pod xuống cryptswap: kernel dời trang ít dùng xuống đĩa thay vì giết Pod ngay. Khi cần, gói tin màu xanh đọc trang đó trở lại. Với LimitedSwap, mỗi Pod chỉ được dùng swap theo tỷ lệ bộ nhớ nó yêu cầu, nên không Pod nào chiếm hết. Tóm lại: tạo file, mã hoá, bật swap, rồi cấu hình kubelet.",
       focus: ["pod", "swap"], dim: ["file", "crypt", "kubelet"],
       flows: [["pod", "swap", "req", "trang ít dùng"], ["swap", "pod", "res", "đọc lại khi cần"]],
     },

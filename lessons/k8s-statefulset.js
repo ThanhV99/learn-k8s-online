@@ -16,12 +16,14 @@ htbLesson("k8s-statefulset", {
     {
       title: "Khi Pod cần danh tính",
       text: "Pod của Deployment giống hệt nhau, tên ngẫu nhiên, chết là thay bằng Pod khác. Database hay hệ thống phân tán lại cần biết “tôi là ai”: tên cố định, thứ tự rõ ràng, và dữ liệu của riêng mình. Đó là việc của StatefulSet.",
+      say: "Bài này nói về StatefulSet, công cụ dành cho những ứng dụng có trạng thái. Với Deployment, các Pod giống hệt nhau, tên ngẫu nhiên, chết thì thay bằng Pod khác là xong. Nhưng database hay hệ thống phân tán thì cần biết mình là ai. Chúng cần tên cố định, thứ tự rõ ràng, và một ổ dữ liệu của riêng mình. StatefulSet sinh ra để lo đúng ba việc đó.",
       focus: ["sts", "w0", "w1", "v0", "v1"], dim: ["dev", "dns"],
       stats: { rep: "—", ready: "—", pvc: "—" },
     },
     {
       title: "Headless Service và StatefulSet",
       text: "File web.yaml có Service nginx với clusterIP: None (headless: không có IP chung, chỉ tạo bản ghi DNS cho từng Pod) và StatefulSet web 2 bản, mỗi Pod xin một ổ 1Gi qua volumeClaimTemplates.",
+      say: "Ta bắt đầu bằng một file gồm hai phần. Phần thứ nhất là Service nginx kiểu headless: không có IP chung, chỉ tạo tên DNS cho từng Pod. Phần thứ hai là StatefulSet web với hai bản, mỗi Pod tự xin một ổ 1Gi. Các bạn nhìn gói tin màu cam đi từ kubectl sang StatefulSet, đó chính là lệnh kubectl apply. Mở thêm một cửa sổ để theo dõi các Pod ra đời.",
       focus: ["dev", "sts", "dns"], dim: ["w0", "w1", "v0", "v1"],
       cmd: ["kubectl apply -f https://k8s.io/examples/application/web/web.yaml", "# cửa sổ khác:", "kubectl get pods --watch -l app=nginx"],
       flows: [["dev", "sts", "req", "apply web.yaml"]],
@@ -30,6 +32,7 @@ htbLesson("k8s-statefulset", {
     {
       title: "Tạo lần lượt từng Pod",
       text: "web-0 được tạo trước. Chỉ khi web-0 Running và Ready, web-1 mới bắt đầu. Pod n chỉ ra đời khi các Pod 0…n-1 đều ổn.",
+      say: "Đây là điểm khác lớn so với Deployment. Các bạn nhìn gói tin màu cam đi từ StatefulSet sang web-0 trước. Chỉ khi web-0 báo Ready, gói tin màu xanh quay về, thì web-1 mới được tạo. Nói chung, Pod số n chỉ ra đời khi mọi Pod đứng trước đều đã ổn. Thứ tự này rất quan trọng với các cụm database cần khởi động theo trình tự.",
       focus: ["sts", "w0", "w1"], dim: ["dev", "dns", "v0", "v1"],
       cmd: ["> web-0   0/1   Pending", "> web-0   1/1   Running", "> web-1   0/1   Pending", "> web-1   1/1   Running"],
       flows: [["sts", "w0", "req", "① web-0"], ["w0", "sts", "res", "Ready"], ["sts", "w1", "req", "② web-1"], ["w1", "sts", "res", "Ready"]],
@@ -38,6 +41,7 @@ htbLesson("k8s-statefulset", {
     {
       title: "Mỗi Pod một ổ riêng",
       text: "Từ volumeClaimTemplates, mỗi Pod có PVC riêng tên www-<tên Pod>, gắn vào /usr/share/nginx/html. Ổ này gắn với tên Pod, không gắn với lần chạy.",
+      say: "Mỗi Pod nhận một PVC riêng, đặt tên theo mẫu www gạch tên Pod, ví dụ www-web-0. Các bạn thấy hai gói tin màu cam chạy cùng lúc, mỗi Pod gắn vào ổ của mình. Điểm mấu chốt là ổ này gắn với tên Pod, chứ không gắn với một lần chạy cụ thể. Pod có chết đi sống lại thì vẫn tìm về đúng ổ cũ.",
       focus: ["w0", "w1", "v0", "v1"], dim: ["dev", "dns"],
       cmd: ["kubectl get pvc -l app=nginx", "> www-web-0   Bound   1Gi   RWO", "> www-web-1   Bound   1Gi   RWO"],
       flows: [[["w0", "v0", "req", "gắn ổ"], ["w1", "v1", "req", "gắn ổ"]]],
@@ -46,6 +50,7 @@ htbLesson("k8s-statefulset", {
     {
       title: "Tên mạng ổn định",
       text: "Hostname của Pod chính là tên nó. Nhờ headless Service, mỗi Pod có tên DNS riêng dạng <pod>.nginx, vd web-1.nginx, trả về IP của đúng Pod đó.",
+      say: "Hostname của mỗi Pod chính là tên của nó, web-0 và web-1. Nhờ headless Service, mỗi Pod còn có tên DNS riêng, ví dụ web-1 chấm nginx. Các bạn nhìn vòng tròn xanh dương đi từ web-0 sang Service nginx để hỏi tên đó, rồi câu trả lời màu xanh lá quay về với đúng IP của web-1. Nhờ vậy các Pod gọi nhau trực tiếp bằng tên.",
       focus: ["w0", "dns"], dim: ["dev", "v0", "v1"],
       cmd: ["for i in 0 1; do kubectl exec \"web-$i\" -- sh -c 'hostname'; done", "> web-0", "> web-1", "nslookup web-1.nginx", "> Address: 10.244.2.6"],
       flows: [["w0", "dns", "hs", "web-1.nginx?"], ["dns", "w0", "res", "10.244.2.6"]],
@@ -53,6 +58,7 @@ htbLesson("k8s-statefulset", {
     {
       title: "Xoá Pod: quay về y như cũ",
       text: "Xoá web-0. StatefulSet tạo lại Pod cùng tên web-0, gắn lại đúng ổ www-web-0, nên dữ liệu còn nguyên. Chỉ IP là có thể đổi, vì vậy hãy gọi nhau bằng tên DNS chứ đừng dùng IP.",
+      say: "Giờ thử xoá web-0. Các bạn thấy gói tin màu đỏ là lệnh xoá. Ngay sau đó StatefulSet tạo lại một Pod cũng tên web-0, và gắn lại đúng ổ www-web-0, nên dữ liệu còn nguyên. Thứ duy nhất có thể đổi là địa chỉ IP. Vì vậy, bài học ở đây là: hãy gọi nhau bằng tên DNS, đừng bao giờ ghi cứng IP.",
       focus: ["sts", "w0", "v0"], dim: ["dev", "w1", "v1"],
       cmd: ["kubectl delete pod web-0", "kubectl exec web-0 -- hostname", "> web-0"],
       flows: [["sts", "w0", "fail", "xoá web-0"], ["sts", "w0", "req", "tạo lại web-0"], ["w0", "v0", "req", "gắn lại www-web-0"]],
@@ -61,6 +67,7 @@ htbLesson("k8s-statefulset", {
     {
       title: "Scale lên và xuống",
       text: "Tăng lên 5: tạo web-2, web-3, web-4 theo thứ tự. Giảm về 3: xoá ngược từ số lớn nhất, web-4 trước rồi web-3. PVC của Pod bị xoá vẫn giữ lại để lần sau tăng lên dùng tiếp.",
+      say: "Khi tăng lên năm bản, StatefulSet tạo web-2, web-3, web-4 theo đúng thứ tự. Khi giảm về ba, nó xoá ngược từ số lớn nhất, web-4 trước rồi đến web-3. Các bạn thấy hai gói tin màu cam là hai lệnh scale và patch. Điều đáng chú ý: PVC của Pod bị xoá vẫn được giữ lại, để lần sau scale lên thì dùng tiếp dữ liệu cũ.",
       focus: ["dev", "sts"], dim: ["dns"],
       cmd: ["kubectl scale sts web --replicas=5", "kubectl patch sts web -p '{\"spec\":{\"replicas\":3}}'"],
       flows: [["dev", "sts", "req", "--replicas=5"], ["dev", "sts", "req", "replicas: 3"]],
@@ -70,6 +77,7 @@ htbLesson("k8s-statefulset", {
     {
       title: "Cập nhật image",
       text: "RollingUpdate (mặc định) thay Pod theo thứ tự ngược, từ số lớn về 0, chờ từng Pod Ready. partition cho phép cập nhật theo giai đoạn: chỉ Pod có số thứ tự ≥ partition được thay. Kiểu OnDelete thì chỉ thay khi bạn tự xoá Pod.",
+      say: "Khi đổi image, kiểu RollingUpdate mặc định thay Pod theo thứ tự ngược, từ số lớn về số 0. Các bạn thấy web-1 được thay trước, báo Ready, rồi mới tới web-0. Trường partition cho phép cập nhật từng giai đoạn, chỉ Pod có số thứ tự từ partition trở lên mới bị thay. Kiểu OnDelete thì chờ bạn tự xoá Pod. Còn chế độ Parallel chỉ bỏ thứ tự khi scale, không ảnh hưởng cách cập nhật.",
       focus: ["sts", "w1", "w0"], dim: ["dev", "dns", "v0", "v1"],
       cmd: ["kubectl patch statefulset web --type='json' -p='[{\"op\": \"replace\", \"path\": \"/spec/template/spec/containers/0/image\", \"value\":\"registry.k8s.io/nginx-slim:0.24\"}]'"],
       flows: [["sts", "w1", "req", "② ảnh 0.24"], ["w1", "sts", "res", "Ready"], ["sts", "w0", "req", "③ ảnh 0.24"]],
@@ -78,6 +86,7 @@ htbLesson("k8s-statefulset", {
     {
       title: "Dọn dẹp",
       text: "Xoá StatefulSet và Service. PVC không tự mất: phải xoá tay, và ổ lưu trữ phía sau có thể cần thu hồi riêng.",
+      say: "Cuối cùng là dọn dẹp. Gói tin màu đỏ là lệnh xoá StatefulSet, sau đó xoá Service. Nhưng PVC không tự mất, các bạn phải xoá tay. Tóm lại cả bài: StatefulSet cho mỗi Pod một tên cố định, một thứ tự tạo và xoá rõ ràng, một tên DNS ổn định và một ổ riêng đi theo tên. Đó là nền móng để chạy database trên Kubernetes.",
       focus: ["dev"], down: ["w0", "w1"], dim: ["dns"],
       cmd: ["kubectl delete sts web", "kubectl delete svc nginx", "kubectl delete pvc www-web-0 www-web-1 www-web-2 www-web-3 www-web-4"],
       flows: [["dev", "sts", "fail", "delete"]],

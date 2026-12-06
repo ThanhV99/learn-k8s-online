@@ -15,12 +15,14 @@ htbLesson("k8s-zookeeper", {
     {
       title: "Đa số mới được quyết",
       text: "ZooKeeper giữ cấu hình và khoá cho hệ thống phân tán. Mỗi lần ghi phải được đa số server đồng ý (giao thức Zab). Với 3 server, cần ít nhất 2 sống thì cụm mới ghi được.",
+      say: "Bài này dạy cách chạy ZooKeeper sao cho cụm luôn giữ được đa số. ZooKeeper giữ cấu hình và khoá cho các hệ thống phân tán. Mỗi lần ghi phải được đa số server đồng ý, theo giao thức Zab. Với ba server, cần ít nhất hai server sống thì cụm mới ghi được. Mọi thứ trong bài đều xoay quanh việc giữ con số đa số này.",
       focus: ["zk0", "zk1", "zk2"], dim: ["dev", "pdb", "client"],
       stats: { song: "3/3", quorum: "cần 2", data: "—" },
     },
     {
       title: "Một file, đủ mọi thứ",
       text: "zookeeper.yaml tạo: Service headless zk-hs (cổng 2888, 3888 để server nói chuyện với nhau), Service zk-cs (2181 cho client), PodDisruptionBudget zk-pdb và StatefulSet zk 3 bản, mỗi Pod ổ 10Gi. Anti-affinity buộc mỗi Pod một node khác nhau.",
+      say: "Chỉ một file zookeeper.yaml tạo ra đủ mọi thứ. Có Service headless zk-hs để các server nói chuyện với nhau qua cổng 2888 và 3888, Service zk-cs cổng 2181 cho client, một PodDisruptionBudget tên zk-pdb, và StatefulSet ba bản, mỗi Pod một ổ 10Gi. Các bạn thấy gói tin màu cam là lệnh apply. Anti-affinity buộc mỗi Pod nằm trên một node khác nhau, để một node hỏng không kéo theo nhiều server.",
       focus: ["dev", "zk0", "zk1", "zk2", "pdb"], dim: ["client"],
       cmd: ["kubectl apply -f https://k8s.io/examples/application/zookeeper/zookeeper.yaml", "kubectl get pods -w -l app=zk"],
       flows: [["dev", "zk0", "req", "apply"]],
@@ -28,6 +30,7 @@ htbLesson("k8s-zookeeper", {
     {
       title: "Mỗi server biết mình là ai",
       text: "myid lấy từ số thứ tự Pod + 1. zoo.cfg liệt kê cả 3 server bằng tên DNS ổn định, nên Pod có đổi IP cũng không sao.",
+      say: "Mỗi server cần một mã số gọi là myid, lấy bằng số thứ tự của Pod cộng thêm một. File zoo.cfg liệt kê cả ba server bằng tên DNS ổn định. Các bạn thấy ba vòng tròn xanh dương chạy cùng lúc giữa zk-0, zk-1 và zk-2, đó là các server bắt tay với nhau. Vì dùng tên chứ không dùng IP, Pod có đổi IP cũng không sao.",
       focus: ["zk0", "zk1", "zk2"], dim: ["dev", "pdb", "client"],
       cmd: ["kubectl exec zk-0 -- cat /opt/zookeeper/conf/zoo.cfg", "> server.1=zk-0.zk-hs.default.svc.cluster.local:2888:3888", "> server.2=zk-1.zk-hs.default.svc.cluster.local:2888:3888", "> server.3=zk-2.zk-hs.default.svc.cluster.local:2888:3888"],
       flows: [[["zk0", "zk1", "hs", "2888/3888"], ["zk1", "zk2", "hs", "2888/3888"], ["zk2", "zk0", "hs", "2888/3888"]]],
@@ -35,6 +38,7 @@ htbLesson("k8s-zookeeper", {
     {
       title: "Ghi ở một nơi, đọc ở nơi khác",
       text: "Tạo /hello = world trên zk-0. Bản ghi được nhân bản sang cả nhóm, nên đọc từ zk-1 cũng ra world.",
+      say: "Ta tạo một bản ghi tên hello, giá trị world, trên zk-0. Các bạn thấy gói tin màu cam đi tới zk-0, rồi hai vòng tròn xanh dương đồng bộ sang zk-1 và zk-2. Sau đó ta đọc từ zk-1, và câu trả lời màu xanh lá là world. Ghi ở một nơi, đọc ở nơi khác vẫn ra cùng kết quả.",
       focus: ["dev", "zk0", "zk1", "zk2"], dim: ["pdb", "client"],
       cmd: ["kubectl exec zk-0 -- zkCli.sh create /hello world", "kubectl exec zk-1 -- zkCli.sh get /hello", "> world"],
       flows: [["dev", "zk0", "req", "create /hello"], [["zk0", "zk1", "hs", "đồng bộ"], ["zk0", "zk2", "hs", "đồng bộ"]], ["dev", "zk1", "req", "get /hello"], ["zk1", "dev", "res", "world"]],
@@ -43,6 +47,7 @@ htbLesson("k8s-zookeeper", {
     {
       title: "Xoá cả StatefulSet, dữ liệu vẫn còn",
       text: "Xoá StatefulSet zk rồi apply lại. Pod mới gắn lại đúng PVC datadir-zk-0…2 nên /hello vẫn là world.",
+      say: "Thử một việc mạnh tay hơn: xoá hẳn StatefulSet zk rồi apply lại. Các Pod mới gắn lại đúng các PVC cũ, từ datadir-zk-0 tới datadir-zk-2. Các bạn thấy gói tin màu cam hỏi zk-2 bản ghi hello, và câu trả lời màu xanh vẫn là world. Dữ liệu sống trên ổ, không sống trong Pod.",
       focus: ["dev", "zk2"], dim: ["pdb", "client"],
       cmd: ["kubectl delete statefulset zk", "kubectl apply -f …/zookeeper.yaml", "kubectl exec zk-2 -- zkCli.sh get /hello", "> world"],
       flows: [["dev", "zk2", "req", "get /hello"], ["zk2", "dev", "res", "world"]],
@@ -50,6 +55,7 @@ htbLesson("k8s-zookeeper", {
     {
       title: "Mất một server vẫn chạy",
       text: "Giết tiến trình java trong zk-0. Còn 2/3 nên vẫn đủ đa số, client vẫn đọc ghi bình thường. Kubernetes khởi động lại container; liveness và readiness probe phát hiện server không khoẻ.",
+      say: "Giờ ta giết tiến trình java trong zk-0. Còn lại hai trên ba server, vẫn đủ đa số. Các bạn thấy client gửi yêu cầu màu cam tới zk-2, zk-2 bắt tay với zk-1 để xác nhận đa số, rồi trả về world. Client không hề bị gián đoạn. Trong lúc đó, Kubernetes khởi động lại container, còn liveness và readiness probe giúp phát hiện server không khoẻ.",
       focus: ["zk1", "zk2", "client"], down: ["zk0"], dim: ["pdb"],
       cmd: ["kubectl exec zk-0 -- pkill java", "kubectl get pod -w -l app=zk", "> zk-0   0/1   Error", "> zk-0   1/1   Running   1"],
       flows: [["client", "zk2", "req", "get /hello"], ["zk2", "zk1", "hs", "đa số ✓"], ["zk2", "client", "res", "world"]],
@@ -58,6 +64,7 @@ htbLesson("k8s-zookeeper", {
     {
       title: "Bảo trì node: PDB giữ đa số",
       text: "Quản trị viên drain node để bảo trì. Drain node của zk-0: được, vì zk-pdb cho phép tối đa 1 Pod vắng. Định drain thêm node nữa khi Pod vừa dời đi chưa có chỗ chạy lại: bị chặn, vì sẽ còn 1/3 và mất đa số.",
+      say: "Khi bảo trì, quản trị viên drain node để dời Pod đi. Các bạn thấy yêu cầu drain node A được zk-pdb cho phép, vì chỉ một Pod vắng mặt. Nhưng khi định drain thêm node B lúc Pod vừa dời chưa chạy lại, gói tin màu đỏ cho thấy bị chặn, vì chỉ còn một trên ba là mất đa số. Bảo trì xong, nhớ dùng lệnh kubectl uncordon để các node nhận Pod trở lại.",
       focus: ["dev", "pdb"], down: ["zk0"], dim: ["client"],
       cmd: ["kubectl drain $(kubectl get pod zk-0 --template {{.spec.nodeName}}) --ignore-daemonsets --force --delete-emptydir-data", "kubectl drain <node của zk-1> …", "> error when evicting pod \"zk-1\": Cannot evict pod as it would violate the pod's disruption budget."],
       flows: [["dev", "pdb", "req", "drain node A"], ["pdb", "dev", "res", "cho phép"], ["dev", "pdb", "req", "drain node B"], ["pdb", "dev", "fail", "chặn"]],
@@ -67,6 +74,7 @@ htbLesson("k8s-zookeeper", {
     {
       title: "Cập nhật và quay lui",
       text: "Đổi CPU request thành 0.3: Pod được thay ngược thứ tự zk-2 → zk-1 → zk-0, từng cái một nên luôn giữ đa số. rollout history xem các bản, rollout undo quay lại.",
+      say: "Cuối cùng, ta đổi CPU request. Các bạn thấy Pod được thay theo thứ tự ngược: zk-2, rồi zk-1, rồi zk-0, từng cái một, nên cụm luôn giữ đa số. Lệnh rollout history xem các phiên bản, rollout undo để quay lại. Tóm lại cả bài: đa số là sống còn, tên DNS ổn định, ổ đĩa giữ dữ liệu, PDB chặn bảo trì quá tay, và cập nhật từng Pod một.",
       focus: ["zk0", "zk1", "zk2", "dev"], dim: ["pdb", "client"],
       cmd: ["kubectl patch sts zk --type='json' -p='[{\"op\": \"replace\", \"path\": \"/spec/template/spec/containers/0/resources/requests/cpu\", \"value\":\"0.3\"}]'", "kubectl rollout status sts/zk", "kubectl rollout history sts/zk", "kubectl rollout undo sts/zk"],
       flows: [["dev", "zk2", "req", "① zk-2"], ["dev", "zk1", "req", "② zk-1"], ["dev", "zk0", "req", "③ zk-0"]],

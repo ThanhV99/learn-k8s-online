@@ -15,18 +15,21 @@ htbLesson("k8s-wordpress-mysql", {
     {
       title: "PV và PVC",
       text: "PersistentVolume (PV) là một phần ổ lưu trữ của cụm. PersistentVolumeClaim (PVC) là đơn xin ổ: “tôi cần 20Gi, đọc-ghi từ một node”. Cụm tìm hoặc tự tạo PV khớp rồi gắn với PVC. Pod chỉ cần nói dùng PVC nào.",
+      say: "Trong bài này, ta dựng một trang WordPress chạy cùng MySQL, với dữ liệu không mất khi Pod chết. Trước hết cần hiểu hai khái niệm. PersistentVolume, gọi tắt là PV, là một phần ổ lưu trữ của cụm. PersistentVolumeClaim, hay PVC, là lá đơn xin ổ, kiểu như tôi cần 20Gi, đọc ghi từ một node. Cụm tìm hoặc tạo PV phù hợp, còn Pod chỉ cần nói mình dùng PVC nào.",
       focus: ["wpv", "dbv", "wp", "mysql"], dim: ["user", "secret"],
       stats: { pvc: "—", secret: "—", data: "—" },
     },
     {
       title: "Mật khẩu trong Secret",
       text: "kustomization.yaml dùng secretGenerator sinh Secret mysql-pass từ mật khẩu của bạn, và gom hai file mysql-deployment.yaml, wordpress-deployment.yaml lại.",
+      say: "Mật khẩu database không nên viết thẳng vào file cấu hình. Ở đây, file kustomization dùng secretGenerator để sinh ra Secret tên mysql-pass từ mật khẩu của bạn. Cùng file đó cũng gom hai file triển khai MySQL và WordPress lại với nhau. Nhờ vậy, ta chỉ cần một lệnh là dựng được cả hệ thống.",
       focus: ["secret"], dim: ["user", "wp", "wpv", "mysql", "dbv"],
       cmd: ["# kustomization.yaml", "# secretGenerator:", "# - name: mysql-pass", "#   literals:", "#   - password=YOUR_PASSWORD", "# resources:", "#   - mysql-deployment.yaml", "#   - wordpress-deployment.yaml"],
     },
     {
       title: "Áp dụng một lần",
       text: "kubectl apply -k tạo cả Secret, 2 PVC, 2 Service và 2 Deployment. Cả MySQL và WordPress đọc mật khẩu từ cùng Secret qua biến môi trường.",
+      say: "Chỉ với lệnh kubectl apply có cờ k, Kubernetes tạo cùng lúc Secret, hai PVC, hai Service và hai Deployment. Các bạn nhìn hai gói tin màu cam đi từ mysql-pass sang MySQL và WordPress cùng lúc. Cả hai đọc mật khẩu từ cùng một Secret qua biến môi trường, nên luôn khớp nhau mà không ai phải chép tay.",
       focus: ["secret", "wp", "mysql"], dim: ["user"],
       cmd: ["kubectl apply -k ./", "kubectl get secrets", "> mysql-pass-c57bb4t7mf   Opaque   1"],
       flows: [[["secret", "mysql", "req", "mật khẩu"], ["secret", "wp", "req", "mật khẩu"]]],
@@ -35,6 +38,7 @@ htbLesson("k8s-wordpress-mysql", {
     {
       title: "Gắn ổ bền",
       text: "Hai PVC đều Bound 20Gi. MySQL ghi vào /var/lib/mysql, WordPress ghi file tải lên vào /var/www/html, đều nằm trên PV chứ không trong container.",
+      say: "Lệnh kubectl get pvc cho thấy hai PVC đều ở trạng thái Bound, mỗi cái 20Gi. Các bạn thấy hai gói tin màu cam: MySQL gắn vào mysql-pv-claim, WordPress gắn vào wp-pv-claim. MySQL ghi dữ liệu database, còn WordPress ghi các file tải lên. Tất cả nằm trên PV, chứ không nằm trong container, nên container có mất cũng không sao.",
       focus: ["wp", "wpv", "mysql", "dbv"], dim: ["user", "secret"],
       cmd: ["kubectl get pvc", "> mysql-pv-claim   Bound   20Gi   RWO   standard", "> wp-pv-claim      Bound   20Gi   RWO   standard"],
       flows: [[["mysql", "dbv", "req", "gắn"], ["wp", "wpv", "req", "gắn"]]],
@@ -43,12 +47,14 @@ htbLesson("k8s-wordpress-mysql", {
     {
       title: "WordPress tìm MySQL qua tên",
       text: "Service wordpress-mysql là headless. WordPress đặt WORDPRESS_DB_HOST=wordpress-mysql và nối tới cổng 3306 bằng tên đó.",
+      say: "WordPress cần biết database ở đâu. Thay vì dùng IP, nó dùng tên Service wordpress-mysql, một Service headless. Các bạn nhìn gói tin màu cam đi từ WordPress sang MySQL ở cổng 3306, rồi gói tin màu xanh quay về báo kết nối thành công. Dùng tên thì Pod MySQL có đổi IP, WordPress vẫn tìm được.",
       focus: ["wp", "mysql"], dim: ["user", "secret", "wpv", "dbv"],
       flows: [["wp", "mysql", "req", "wordpress-mysql:3306"], ["mysql", "wp", "res", "kết nối OK"]],
     },
     {
       title: "Mở trang",
       text: "Service wordpress kiểu LoadBalancer; trên minikube lấy URL bằng minikube service. Mở ra là trang cài đặt WordPress.",
+      say: "Service wordpress thuộc kiểu LoadBalancer, trên minikube ta lấy địa chỉ bằng lệnh minikube service. Các bạn theo dõi chuỗi gói tin: trình duyệt gửi yêu cầu tới WordPress, WordPress hỏi MySQL, MySQL đọc ổ đĩa, rồi dữ liệu và trang web lần lượt quay về. Lưu ý quan trọng: hãy đặt mật khẩu admin ngay, vì trang cài đặt ai vào trước là chiếm được.",
       focus: ["user", "wp", "mysql", "dbv"], dim: ["secret"],
       cmd: ["minikube service wordpress --url", "> http://1.2.3.4:32406"],
       flows: [["user", "wp", "req", "GET /"], ["wp", "mysql", "req", "SELECT"], ["mysql", "dbv", "req", "đọc"], ["mysql", "wp", "res", "dữ liệu"], ["wp", "user", "res", "trang"]],
@@ -58,6 +64,7 @@ htbLesson("k8s-wordpress-mysql", {
     {
       title: "Pod MySQL chết, dữ liệu còn",
       text: "Pod MySQL bị xoá. Deployment tạo Pod mới và gắn lại đúng PVC mysql-pv-claim nên bài viết vẫn còn. Cả hai Deployment dùng strategy Recreate: dừng Pod cũ hẳn rồi mới chạy Pod mới, tránh hai Pod cùng ghi một ổ ReadWriteOnce.",
+      say: "Giờ thử xoá Pod MySQL. Gói tin màu đỏ là Pod cũ dừng lại, rồi gói tin màu cam là Pod mới gắn lại đúng mysql-pv-claim, nên bài viết vẫn còn. Cả hai Deployment dùng chiến lược Recreate: dừng hẳn Pod cũ rồi mới chạy Pod mới, để không có hai Pod cùng ghi một ổ ReadWriteOnce. Trên minikube, ổ thực chất nằm trong thư mục tạm của node, chỉ dùng để học.",
       focus: ["mysql", "dbv"], dim: ["user", "secret", "wpv"],
       flows: [["mysql", "dbv", "fail", "Pod cũ dừng"], ["mysql", "dbv", "req", "Pod mới gắn lại"]],
       note: "Trên minikube, ổ hostPath nằm trong /tmp của một node: tiện để học, không dùng cho production.",
@@ -65,6 +72,7 @@ htbLesson("k8s-wordpress-mysql", {
     {
       title: "Dọn dẹp",
       text: "kubectl delete -k xoá Secret, Deployment, Service và cả PVC. Xoá PVC là mất dữ liệu.",
+      say: "Lệnh kubectl delete với cờ k xoá sạch Secret, Deployment, Service và cả PVC. Các bạn nhớ: xoá PVC là mất dữ liệu thật sự. Tóm lại bài này: PVC giúp dữ liệu sống tách khỏi vòng đời Pod, Secret giữ mật khẩu dùng chung, Service cho các thành phần tìm nhau bằng tên, và Recreate tránh hai Pod tranh nhau một ổ.",
       focus: ["user"], down: ["wp", "mysql", "wpv", "dbv", "secret"],
       cmd: ["kubectl delete -k ./"],
       stats: { pvc: "0", secret: "—", data: "đã xoá" },

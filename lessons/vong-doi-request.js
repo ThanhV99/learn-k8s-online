@@ -12,11 +12,13 @@ htbLesson("vong-doi-request", {
     {
       title: "Bạn gõ địa chỉ",
       text: "Bạn gõ cuahang.vn rồi Enter. Trình duyệt chỉ biết tên miền, chưa biết máy nào giữ trang web. Máy tính nói chuyện với nhau bằng địa chỉ IP, nên việc đầu tiên là đổi tên thành IP.",
+      say: "Chào các bạn. Trong bài này, chúng ta sẽ theo chân một request, từ lúc bạn gõ địa chỉ trang web cho tới khi trang hiện ra. Điểm mấu chốt đầu tiên: máy tính không hiểu tên miền như cuahang chấm vn. Chúng chỉ liên lạc với nhau bằng địa chỉ IP. Vì vậy, việc đầu tiên trình duyệt phải làm là đổi tên miền thành địa chỉ IP.",
       focus: ["client"], dim: ["dns", "server", "db"],
     },
     {
       title: "Hỏi DNS",
       text: "Trình duyệt hỏi DNS resolver: “cuahang.vn ở IP nào?”. Resolver trả lời 203.0.113.7. Lần sau sẽ nhanh hơn vì kết quả được lưu tạm (cache) theo TTL.",
+      say: "Để đổi tên miền thành IP, trình duyệt hỏi DNS resolver. Các bạn cứ hình dung nó như một cuốn danh bạ. Hãy nhìn gói tin màu cam đi sang DNS, rồi câu trả lời màu xanh quay về, mang theo địa chỉ IP của server. Kết quả này được nhớ tạm một thời gian, nên lần sau trình duyệt không phải hỏi lại.",
       focus: ["client", "dns"], dim: ["server", "db"],
       flows: [["client", "dns", "req", "cuahang.vn?"], ["dns", "client", "res", "203.0.113.7"]],
       stats: { dns: "20 ms" },
@@ -24,6 +26,7 @@ htbLesson("vong-doi-request", {
     {
       title: "Bắt tay TCP",
       text: "Có IP rồi, trình duyệt mở kết nối TCP tới server bằng 3 lần gửi: SYN → SYN-ACK → ACK. Mỗi chiều đi về tốn 1 RTT (thời gian khứ hồi).",
+      say: "Có địa chỉ rồi, nhưng chưa gửi dữ liệu ngay được. Hai bên phải bắt tay ba lần để chắc chắn cả hai đều nghe được nhau: SYN, SYN-ACK, rồi ACK. Mỗi lượt đi và về như vậy tốn một khoảng thời gian gọi là RTT. Server càng ở xa, bước này càng chậm.",
       focus: ["client", "server"], dim: ["dns", "db"],
       flows: [["client", "server", "hs", "SYN"], ["server", "client", "hs", "SYN-ACK"], ["client", "server", "hs", "ACK"]],
       stats: { conn: "25 ms" },
@@ -31,6 +34,7 @@ htbLesson("vong-doi-request", {
     {
       title: "Bắt tay TLS (HTTPS)",
       text: "Với HTTPS, hai bên thêm một vòng bắt tay TLS để thống nhất khoá mã hoá và kiểm tra chứng chỉ của server. Từ đây mọi dữ liệu đều được mã hoá.",
+      say: "Với HTTPS, còn thêm một vòng bắt tay nữa, gọi là TLS. Server đưa ra chứng chỉ để chứng minh nó đúng là cửa hàng thật, và hai bên thống nhất khoá mã hoá. Từ đây, không ai đứng giữa đọc trộm được dữ liệu. Các bạn nhớ cho: hai vòng bắt tay này khá tốn thời gian, nên trình duyệt luôn cố dùng lại kết nối cũ thay vì mở kết nối mới.",
       focus: ["client", "server"], dim: ["dns", "db"],
       flows: [["client", "server", "hs", "ClientHello"], ["server", "client", "hs", "chứng chỉ"], ["client", "server", "hs", "Finished"]],
       stats: { conn: "55 ms" },
@@ -39,12 +43,14 @@ htbLesson("vong-doi-request", {
     {
       title: "Gửi HTTP request",
       text: "Trình duyệt gửi “GET /” kèm header (cookie, ngôn ngữ, loại trình duyệt…) qua kết nối đã mã hoá.",
+      say: "Đường truyền đã sẵn sàng và an toàn. Lúc này trình duyệt mới thực sự gửi yêu cầu: GET, nghĩa là hãy cho tôi trang chủ. Đi kèm là các thông tin phụ như cookie, ngôn ngữ và loại trình duyệt, để server biết bạn là ai và trả về nội dung phù hợp.",
       focus: ["client", "server"], dim: ["dns", "db"],
       flows: [["client", "server", "req", "GET /"]],
     },
     {
       title: "Server làm việc",
       text: "Server chạy code, cần dữ liệu sản phẩm nên truy vấn database. Đây thường là phần chậm và khó đoán nhất của cả hành trình.",
+      say: "Server nhận yêu cầu và chạy code. Muốn có danh sách sản phẩm, nó phải hỏi database, và database trả về các dòng dữ liệu. Trong thực tế, đây thường là chỗ chậm nhất và khó đoán nhất. Nên khi trang web chậm, hãy nghi ngờ database trước tiên.",
       focus: ["server", "db"], dim: ["dns"],
       flows: [["server", "db", "req", "SELECT …"], ["db", "server", "res", "24 dòng"]],
       stats: { server: "45 ms" },
@@ -52,6 +58,7 @@ htbLesson("vong-doi-request", {
     {
       title: "Trả response",
       text: "Server ghép dữ liệu thành HTML rồi gửi về “200 OK”. Trình duyệt nhận, vẽ trang, rồi tiếp tục tải CSS, JS, ảnh — mỗi thứ lại là một request (thường dùng lại kết nối cũ).",
+      say: "Server ghép dữ liệu thành trang HTML rồi gửi về kèm mã 200 OK, nghĩa là thành công. Trình duyệt bắt đầu vẽ trang. Nhưng chưa xong đâu: trong trang còn CSS, JavaScript và hình ảnh. Mỗi thứ lại là một request nữa, thường đi chung trên kết nối cũ cho nhanh.",
       focus: ["client", "server"], dim: ["dns", "db"],
       flows: [["server", "client", "res", "200 OK · HTML"]],
       stats: { tai: "20 ms", tong: "140 ms" },
@@ -59,6 +66,7 @@ htbLesson("vong-doi-request", {
     {
       title: "Nhìn lại cả hành trình",
       text: "Tổng ≈ 140 ms: DNS 20 + kết nối 55 + server 45 + tải về 20. Muốn nhanh hơn thì cắt bớt từng phần: cache DNS, dùng lại kết nối, đặt server gần người dùng (CDN), tối ưu truy vấn.",
+      say: "Tóm lại, cả hành trình mất khoảng 140 mili giây, chia thành bốn phần: tra DNS, bắt tay kết nối, server xử lý và tải dữ liệu về. Muốn trang nhanh hơn, ta cắt bớt từng phần: nhớ tạm kết quả DNS, dùng lại kết nối, đặt server gần người dùng bằng CDN, và tối ưu truy vấn database. Đây cũng chính là câu hỏi phỏng vấn kinh điển: chuyện gì xảy ra khi bạn gõ một địa chỉ rồi nhấn Enter.",
       focus: ["client", "dns", "server", "db"],
       note: "Câu hỏi phỏng vấn kinh điển “Điều gì xảy ra khi gõ URL rồi Enter?” chính là bài này.",
     },

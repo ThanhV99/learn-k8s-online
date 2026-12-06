@@ -59,9 +59,13 @@
           <span><i class="dot hs"></i>bắt tay / kiểm tra</span>
         </div>
         <div class="stage-tools learn-only">
-          <button class="icon-btn" id="replay-btn" title="Chạy lại bước này (R)">↻</button>
+          <button class="play-btn" id="play-btn" title="Tự chạy và giảng các bước còn lại (Space)" aria-pressed="false">▶ Tự chạy</button>
+          <button class="icon-btn" id="voice-btn" aria-pressed="true" aria-label="Giọng giảng khi tự chạy">🔊</button>
+          <button class="icon-btn" id="replay-btn" title="Chạy lại bước này (R)" aria-label="Chạy lại bước này">↻</button>
         </div>
       </div>
+      <!-- tự chạy: thanh đầy dần tới lúc sang bước sau -->
+      <div class="auto-bar learn-only" id="auto-bar" aria-hidden="true"><i></i></div>
     </section>
 
     <section class="step-card quiz-card quiz-only" aria-live="polite">

@@ -17,6 +17,7 @@
      steps[].focus / down / dim: nút được tô sáng / đang sập / làm mờ
      steps[].badges: {nút: "chữ"} — nhãn nhỏ gắn trên nút (vd số tin trong hàng đợi)
      steps[].cmd: ["lệnh", "> kết quả", "# chú thích"] — khung terminal dưới phần giải thích (tuỳ chọn)
+     steps[].say: lời giảng cho giọng đọc, viết để nghe như giảng viên (40–85 từ, tóm ý text + note; có say thì không đọc note)
      quiz: câu trắc nghiệm viết tay cho chế độ Kiểm tra
        [{ q: câu hỏi, a: [đáp án ĐÚNG, sai, sai, sai], explain: giải thích, step: bước để xem lại (đếm từ 1) }]
        Đáp án được xáo trộn khi hiển thị. Ngoài các câu này, app.js còn tự sinh câu “bấm vào sơ đồ”, “chọn lệnh” và “sắp xếp”.

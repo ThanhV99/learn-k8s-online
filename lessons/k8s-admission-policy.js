@@ -16,6 +16,7 @@ htbLesson("k8s-admission-policy", {
     {
       title: "Admission: cửa kiểm soát cuối",
       text: "Mỗi yêu cầu tạo hay sửa đối tượng, sau khi xác thực và phân quyền, còn qua bước admission trước khi được lưu vào etcd. Chính sách viết bằng CEL chạy ngay trong API server, không cần dựng webhook riêng.",
+      say: "Bài này giới thiệu cách kiểm tra và sửa yêu cầu gửi tới Kubernetes bằng CEL. Mỗi yêu cầu tạo hay sửa đối tượng, sau khi qua xác thực và phân quyền, còn một cửa nữa là admission. Các bạn nhìn gói tin màu cam đi từ kubectl tới API server, rồi mới được lưu vào etcd. Chính sách viết bằng CEL chạy ngay trong API server, không cần dựng webhook riêng.",
       focus: ["dev", "api", "etcd"], dim: ["vap", "bind", "map", "cm"],
       flows: [["dev", "api", "req", "create"], ["api", "etcd", "req", "lưu"]],
       stats: { vap: "—", map: "—", kq: "—" },
@@ -23,6 +24,7 @@ htbLesson("k8s-admission-policy", {
     {
       title: "Policy: Deployment ít nhất 2 bản",
       text: "ValidatingAdmissionPolicy enforce-multiple-replicas-deployments áp cho Deployment khi CREATE và UPDATE, với điều kiện object.spec.replicas >= 2. Chỉ có policy thì chưa có tác dụng gì.",
+      say: "Chính sách đầu tiên là một ValidatingAdmissionPolicy. Nó áp cho Deployment khi tạo mới và khi cập nhật, với điều kiện số bản sao phải từ 2 trở lên. Lý do rất thực tế: chỉ một bản thì sập là mất dịch vụ. Nhưng lưu ý, chỉ có policy thì chưa có tác dụng gì cả.",
       focus: ["vap"], dim: ["dev", "etcd", "bind", "map", "cm"],
       cmd: ["kubectl apply --server-side -f https://k8s.io/examples/access/manifest-admission-control/vap-min-replicas.yaml"],
       stats: { vap: "chưa bind" },
@@ -30,6 +32,7 @@ htbLesson("k8s-admission-policy", {
     {
       title: "Binding bật policy",
       text: "Binding chỉ định áp policy ở đâu và làm gì khi vi phạm: namespace default, hành động Deny. Các hành động khác: Warn (cảnh báo) và Audit (ghi nhật ký).",
+      say: "Muốn policy có hiệu lực, ta cần một Binding. Binding nói rõ áp policy ở đâu, và làm gì khi vi phạm. Ở đây là namespace default, với hành động Deny, tức là từ chối. Ngoài ra còn Warn để cảnh báo, và Audit để ghi nhật ký. Gói tin màu cam đi từ Binding sang Validating, bật policy lên.",
       focus: ["vap", "bind"], dim: ["dev", "etcd", "map", "cm"],
       cmd: ["# kind: ValidatingAdmissionPolicyBinding", "# policyName: enforce-multiple-replicas-deployments", "# validationActions: [Deny]", "# matchResources.namespaceSelector: kubernetes.io/metadata.name=default"],
       flows: [["bind", "vap", "req", "bật · Deny"]],
@@ -38,6 +41,7 @@ htbLesson("k8s-admission-policy", {
     {
       title: "Deployment 1 bản: bị từ chối",
       text: "Tạo Deployment replicas: 1 trong default. API server chạy biểu thức CEL, kết quả false, yêu cầu bị từ chối và không có gì được lưu.",
+      say: "Thử tạo một Deployment chỉ một bản trong default. Gói tin màu cam đi từ kubectl tới API server. Vòng tròn viền xanh dương đưa sang Validating để kiểm tra có đủ hai bản không. Kết quả là false, nên gói tin màu đỏ quay về API server rồi về kubectl, báo bị từ chối. Không có gì được lưu vào etcd.",
       focus: ["dev", "api", "vap"], dim: ["etcd", "map", "cm", "bind"],
       cmd: ["kubectl create deployment demo --image=nginx --replicas=1", "> error: … denied request: ValidatingAdmissionPolicy 'enforce-multiple-replicas-deployments' … failed"],
       flows: [["dev", "api", "req", "replicas: 1"], ["api", "vap", "hs", "≥ 2?"], ["vap", "api", "fail", "false"], ["api", "dev", "fail", "Denied"]],
@@ -46,6 +50,7 @@ htbLesson("k8s-admission-policy", {
     {
       title: "Deployment 3 bản: cho qua",
       text: "Cùng lệnh với replicas: 3, điều kiện đúng, đối tượng được lưu. Deployment cũ có 0 hay 1 bản không bị ảnh hưởng cho tới khi có người sửa nó.",
+      say: "Cùng lệnh đó nhưng với ba bản. Lần này Validating kiểm tra và gói tin màu xanh trả về true. API server gửi gói tin màu cam sang etcd để lưu đối tượng. Một điểm đáng chú ý: những Deployment cũ chỉ có 0 hay 1 bản không bị ảnh hưởng, cho tới khi có người sửa chúng.",
       focus: ["dev", "api", "vap", "etcd"], dim: ["map", "cm", "bind"],
       flows: [["dev", "api", "req", "replicas: 3"], ["api", "vap", "hs", "≥ 2?"], ["vap", "api", "res", "true"], ["api", "etcd", "req", "lưu"]],
       stats: { kq: "cho qua ✓" },
@@ -53,6 +58,7 @@ htbLesson("k8s-admission-policy", {
     {
       title: "Mutating: tự gắn nhãn",
       text: "MutatingAdmissionPolicy default-pod-security-baseline (cần cụm 1.36+): namespace mới, không bắt đầu bằng kube-, chưa có nhãn Pod Security thì tự thêm enforce: baseline. Nó chỉ đặt mặc định: ai tự ghi enforce: privileged vẫn được tôn trọng.",
+      say: "Admission không chỉ chặn mà còn sửa được yêu cầu. MutatingAdmissionPolicy này cần cụm từ bản 1.36. Khi tạo namespace mới không bắt đầu bằng kube và chưa có nhãn Pod Security, Mutating trả về gói tin màu xanh, thêm nhãn enforce baseline, rồi mới lưu vào etcd. Nó chỉ đặt giá trị mặc định: ai tự ghi mức privileged vẫn được tôn trọng.",
       focus: ["dev", "api", "map", "etcd"], dim: ["vap", "bind", "cm"],
       cmd: ["kubectl apply --server-side -f https://k8s.io/examples/access/manifest-admission-control/default-pod-security-baseline.yaml", "kubectl create ns example", "kubectl describe ns example", "> Labels: pod-security.kubernetes.io/enforce=baseline"],
       flows: [["dev", "api", "req", "create ns"], ["api", "map", "hs", "có nhãn chưa?"], ["map", "api", "res", "+ baseline"], ["api", "etcd", "req", "lưu"]],
@@ -61,6 +67,7 @@ htbLesson("k8s-admission-policy", {
     {
       title: "Tham số từ ConfigMap",
       text: "Bản có tham số đọc mức mặc định từ ConfigMap default-pod-security-standard trong kube-system (paramKind + paramRef). Đổi data.default thành restricted là namespace tạo sau nhận restricted, không phải sửa policy.",
+      say: "Cuối cùng, bản có tham số đọc mức mặc định từ một ConfigMap trong kube-system. Gói tin màu cam đi từ Mutating sang ConfigMap, và gói tin màu xanh mang về mức restricted. Đổi ConfigMap là xong, không phải sửa policy. Tóm lại: Validating để chặn, Binding để bật, Mutating để sửa. Nhớ dọn dẹp policy, binding, ConfigMap và các namespace đã tạo.",
       focus: ["map", "cm", "api"], dim: ["vap", "bind", "dev"],
       cmd: ["kubectl --namespace kube-system edit configmap default-pod-security-standard", "# data.default: baseline → restricted", "kubectl create ns yet-another-example"],
       flows: [["map", "cm", "req", "đọc default"], ["cm", "map", "res", "restricted"], ["map", "api", "res", "+ restricted"]],

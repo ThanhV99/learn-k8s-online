@@ -16,6 +16,7 @@ htbLesson("k8s-rolling-update", {
     {
       title: "Đang chạy v1 với 2 bản",
       text: "Hai Pod A và C chạy image v1, Service chia tải cho cả hai. Cần lên v2 mà không tắt app.",
+      say: "Trong bài này, chúng ta sẽ học cách lên phiên bản mới mà khách không hề bị gián đoạn. Hiện có hai Pod A và C đang chạy phiên bản một. Các bạn nhìn gói tin màu cam đi từ Bên ngoài vào Service, tới Pod A, rồi câu trả lời màu xanh lá quay về, ghi rõ v bằng một. Nhiệm vụ: lên phiên bản hai mà không tắt app.",
       focus: ["svc", "p1", "p3"], dim: ["p2", "dev"],
       cmd: ["kubectl describe pods | grep Image:", "> Image: gcr.io/google-samples/kubernetes-bootcamp:v1"],
       flows: [[["user", "svc", "req", "GET"]], [["svc", "p1", "req", "GET"]], [["p1", "svc", "res", "v=1"]]],
@@ -25,6 +26,7 @@ htbLesson("k8s-rolling-update", {
     {
       title: "Đổi image sang v2",
       text: "set image sửa khai báo của Deployment. Kubernetes không tắt hết rồi bật lại, mà thay dần: theo hướng dẫn, mặc định tối đa 1 Pod không sẵn sàng và tạo dư tối đa 1 Pod (đặt được bằng số hoặc %).",
+      say: "Ta dùng lệnh kubectl set image để đổi image sang v2. Các bạn thấy gói tin màu cam đi từ kubectl tới Deployment. Điều quan trọng là Kubernetes không tắt hết rồi bật lại. Nó thay dần từng Pod. Theo hướng dẫn, mặc định tối đa một Pod được phép không sẵn sàng, và tạo dư tối đa một Pod. Hai con số này chỉnh được, bằng số hoặc phần trăm.",
       focus: ["dev", "cp"], dim: ["p2"],
       cmd: ["kubectl set image deployments/kubernetes-bootcamp \\", "    kubernetes-bootcamp=docker.io/jocatalin/kubernetes-bootcamp:v2"],
       flows: [["dev", "cp", "req", "set image :v2"]],
@@ -33,6 +35,7 @@ htbLesson("k8s-rolling-update", {
     {
       title: "Tạo Pod v2 trước",
       text: "Một Pod v2 mới (B) được tạo trong khi hai Pod v1 vẫn phục vụ. Chỉ khi B sẵn sàng, Service mới bắt đầu gửi request cho nó.",
+      say: "Bước đầu tiên là tạo Pod mới trước, chứ không xoá Pod cũ. Các bạn nhìn gói tin màu cam đi từ Deployment tạo Pod B chạy v2. Trong lúc đó, hai Pod v1 vẫn phục vụ khách bình thường. Tiếp theo là vòng tròn viền xanh dương: Service hỏi Pod B đã sẵn sàng chưa. Chỉ khi B trả lời ổn, Service mới bắt đầu gửi request cho nó.",
       focus: ["cp", "p2"], dim: ["dev"],
       flows: [["cp", "p2", "req", "tạo Pod v2"], ["svc", "p2", "hs", "sẵn sàng?"], ["p2", "svc", "res", "ok"]],
       stats: { ready: "3" },
@@ -41,6 +44,7 @@ htbLesson("k8s-rolling-update", {
     {
       title: "Dừng một Pod v1",
       text: "Có Pod v2 thay chỗ rồi thì dừng Pod A (v1). Khách vẫn được phục vụ bởi Pod B (v2) và C (v1).",
+      say: "Có Pod v2 thay chỗ rồi, giờ mới dừng Pod A. Các bạn thấy gói tin màu đỏ từ Deployment tới Pod A, đó là lệnh dừng. Trong khi đó, khách vẫn gọi vào Service và được Pod B trả lời v bằng hai. Lúc này app đang chạy song song cả hai phiên bản, nên khách không thấy gián đoạn gì.",
       focus: ["cp", "p1", "svc"], dim: ["dev"],
       flows: [["cp", "p1", "fail", "dừng v1"], ["user", "svc", "req", "GET"], ["svc", "p2", "req", "GET"], ["p2", "svc", "res", "v=2"]],
       stats: { ready: "2" },
@@ -49,6 +53,7 @@ htbLesson("k8s-rolling-update", {
     {
       title: "Lặp lại tới khi hết v1",
       text: "Tạo thêm một Pod v2 (A mới), rồi dừng nốt Pod C. Lúc nào cũng có ít nhất một Pod phục vụ, nên khách không thấy gián đoạn.",
+      say: "Quy trình cứ lặp lại như vậy. Gói tin màu cam tạo thêm một Pod v2 ở chỗ của A, rồi gói tin màu đỏ dừng nốt Pod C. Trong kết quả kubectl get pods, các bạn sẽ thấy Pod mới Running, còn Pod cũ đang Terminating. Mấu chốt ở đây là lúc nào cũng còn ít nhất một Pod phục vụ khách.",
       focus: ["cp", "p1", "p3"], dim: ["dev"],
       cmd: ["kubectl get pods", "> …-7d4b9-abcde   Running       v2", "> …-644c5-wp67j   Terminating   v1"],
       flows: [["cp", "p1", "req", "tạo Pod v2"], ["cp", "p3", "fail", "dừng v1"]],
@@ -57,6 +62,7 @@ htbLesson("k8s-rolling-update", {
     {
       title: "Xác nhận xong",
       text: "rollout status chờ tới khi cập nhật hoàn tất. Gọi app lúc này mọi câu trả lời đều là v=2.",
+      say: "Để biết chắc cập nhật đã xong, ta dùng lệnh kubectl rollout status. Các bạn thấy gói tin màu cam hỏi Deployment, và câu trả lời màu xanh lá báo đã rolled out thành công. Sau đó, khách gọi vào app, mọi câu trả lời đều là v bằng hai. Từ đầu đến cuối, app không tắt giây nào.",
       focus: ["user", "svc", "p1", "p2"], dim: ["p3"],
       cmd: ["kubectl rollout status deployments/kubernetes-bootcamp", "> deployment \"kubernetes-bootcamp\" successfully rolled out", "curl http://\"$(minikube ip):$NODE_PORT\"", "> Hello Kubernetes bootcamp! | Running on: … | v=2"],
       flows: [["dev", "cp", "req", "rollout status"], ["cp", "dev", "res", "rolled out"], ["user", "svc", "req", "GET"], ["svc", "p1", "req", "GET"], ["p1", "svc", "res", "v=2"]],
@@ -65,6 +71,7 @@ htbLesson("k8s-rolling-update", {
     {
       title: "Cập nhật hỏng: image không tồn tại",
       text: "Thử lên v10, một image không có trong registry. Pod mới (C) không kéo được image và kẹt ở ImagePullBackOff. Vì Pod mới chưa sẵn sàng nên Pod v2 cũ vẫn được giữ lại và vẫn phục vụ khách.",
+      say: "Giờ thử một tình huống xấu: lên v10, một image không hề có trong registry. Các bạn thấy gói tin màu đỏ dừng giữa đường tới Pod C: Pod mới không kéo được image và kẹt ở trạng thái ImagePullBackOff. Nhưng đừng lo. Vì Pod mới chưa bao giờ sẵn sàng, Kubernetes vẫn giữ Pod v2 cũ. Khách vẫn được phục vụ bình thường.",
       focus: ["cp", "p1", "p2"], down: ["p3"],
       cmd: ["kubectl set image deployments/kubernetes-bootcamp kubernetes-bootcamp=gcr.io/google-samples/kubernetes-bootcamp:v10", "kubectl get pods", "> …   0/1   ImagePullBackOff", "kubectl describe pods --show-events=true", "> Failed to pull image \"…:v10\": not found"],
       flows: [["dev", "cp", "req", "set image :v10"], ["cp", "p3", "fail", "kéo :v10"], ["user", "svc", "req", "GET"], ["svc", "p2", "req", "GET"], ["p2", "svc", "res", "v=2"]],
@@ -74,6 +81,7 @@ htbLesson("k8s-rolling-update", {
     {
       title: "Quay lại bản trước",
       text: "Mỗi lần cập nhật đều được lưu thành một phiên bản (revision). rollout undo đưa Deployment về bản ổn định trước đó: Pod v10 lỗi bị xoá, app tiếp tục chạy v2.",
+      say: "Mỗi lần cập nhật đều được lưu thành một revision. Nhờ đó, lệnh kubectl rollout undo đưa Deployment về bản ổn định trước đó. Các bạn thấy gói tin màu đỏ xoá Pod v10 lỗi, và câu trả lời xanh lá báo đã về v2. Tóm lại cả bài: rolling update thay Pod từng chút một, chờ Pod mới sẵn sàng mới bỏ Pod cũ, và luôn quay lại được. Học xong nhớ xoá Deployment và Service để dọn dẹp.",
       focus: ["dev", "cp", "p1", "p2"], dim: ["p3"],
       cmd: ["kubectl rollout undo deployments/kubernetes-bootcamp", "kubectl describe pods | grep Image:", "> Image: docker.io/jocatalin/kubernetes-bootcamp:v2"],
       flows: [["dev", "cp", "req", "rollout undo"], ["cp", "p3", "fail", "xoá Pod v10"], ["cp", "dev", "res", "về v2"]],

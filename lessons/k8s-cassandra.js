@@ -15,18 +15,21 @@ htbLesson("k8s-cassandra", {
     {
       title: "Vòng Cassandra",
       text: "Cassandra là database phân tán: các node xếp thành vòng, dữ liệu chia và nhân bản quanh vòng. Node mới cần biết ít nhất một node “seed” để gia nhập. StatefulSet cho mỗi Pod tên cố định, nên seed có địa chỉ ổn định.",
+      say: "Hôm nay ta chạy Cassandra, một database phân tán, trên StatefulSet. Trong Cassandra, các node xếp thành một vòng, dữ liệu được chia nhỏ và nhân bản quanh vòng đó. Node mới muốn gia nhập phải biết ít nhất một node gọi là seed. Vì StatefulSet cho mỗi Pod một tên cố định, seed luôn có địa chỉ ổn định để các node khác tìm tới.",
       focus: ["c0", "c1", "c2"], dim: ["dev", "svc", "c3"],
       stats: { desired: "—", ready: "—", ring: "—" },
     },
     {
       title: "Headless Service",
       text: "Service cassandra (clusterIP: None, cổng 9042) cho mỗi Pod tên DNS riêng, vd cassandra-0.cassandra.default.svc.cluster.local. Trên minikube nên cho máy ảo nhiều RAM vì Cassandra khá nặng.",
+      say: "Bước đầu là tạo Service cassandra kiểu headless, cổng 9042. Nó không có IP chung, mà cho mỗi Pod một tên DNS riêng, ví dụ cassandra-0 chấm cassandra. Nhờ vậy các node gọi nhau trực tiếp bằng tên. Một lưu ý thực tế: Cassandra khá nặng, nên khi chạy minikube, hãy cho máy ảo nhiều RAM và CPU.",
       focus: ["dev", "svc"], dim: ["c0", "c1", "c2", "c3"],
       cmd: ["minikube start --memory 5120 --cpus=4", "kubectl apply -f https://k8s.io/examples/application/cassandra/cassandra-service.yaml"],
     },
     {
       title: "Tạo StatefulSet 3 bản",
       text: "StatefulSet cassandra: 3 bản, image cassandra:v13, mỗi Pod 500m CPU, 1Gi RAM, ổ 1Gi riêng tại /cassandra_data. Biến CASSANDRA_SEEDS trỏ tới tên DNS của cassandra-0. Pod khởi động lần lượt.",
+      say: "Tiếp theo, các bạn thấy gói tin màu cam đi từ kubectl tới cassandra-0, đó là lệnh apply. StatefulSet này có ba bản, mỗi Pod được nửa nhân CPU, 1Gi RAM và một ổ 1Gi riêng. Biến môi trường CASSANDRA_SEEDS trỏ tới tên DNS của cassandra-0. Các Pod sẽ khởi động lần lượt, nên lúc đầu chưa có Pod nào sẵn sàng.",
       focus: ["dev", "c0"], dim: ["c3", "svc"],
       cmd: ["kubectl apply -f https://k8s.io/examples/application/cassandra/cassandra-statefulset.yaml", "kubectl get statefulset cassandra", "> cassandra   3   0   13s"],
       flows: [["dev", "c0", "req", "apply"]],
@@ -35,6 +38,7 @@ htbLesson("k8s-cassandra", {
     {
       title: "Gia nhập vòng qua seed",
       text: "cassandra-1 rồi cassandra-2 lần lượt hỏi seed cassandra-0 để biết vòng gồm những ai, rồi nhận phần dữ liệu của mình. readinessProbe chỉ báo Ready khi node đã vào vòng; việc này có thể mất vài phút.",
+      say: "Các bạn nhìn vòng tròn xanh dương đi từ cassandra-1 sang cassandra-0 để hỏi seed, rồi gói tin màu xanh lá quay về mang danh sách thành viên trong vòng. Sau đó cassandra-2 làm y như vậy. Mỗi node nhận phần dữ liệu của mình. readinessProbe chỉ báo Ready khi node đã thật sự vào vòng, nên bước này có thể mất vài phút.",
       focus: ["c0", "c1", "c2"], dim: ["dev", "svc", "c3"],
       flows: [["c1", "c0", "hs", "seed?"], ["c0", "c1", "res", "danh sách vòng"], ["c2", "c0", "hs", "seed?"], ["c0", "c2", "res", "danh sách vòng"]],
       stats: { ready: "3/3" },
@@ -42,6 +46,7 @@ htbLesson("k8s-cassandra", {
     {
       title: "Kiểm tra vòng",
       text: "nodetool status trong cassandra-0 cho thấy 3 node trạng thái UN (Up, Normal) cùng datacenter DC1-K8Demo.",
+      say: "Để chắc chắn vòng đã hình thành, ta chạy lệnh nodetool status bên trong cassandra-0. Các bạn thấy gói tin màu cam đi vào, rồi kết quả màu xanh trả về. Cả ba node đều ở trạng thái UN, nghĩa là Up và Normal, tức đang chạy và hoạt động bình thường, cùng nằm trong một datacenter.",
       focus: ["dev", "c0"], dim: ["svc", "c3"],
       cmd: ["kubectl exec -it cassandra-0 -- nodetool status", "> Datacenter: DC1-K8Demo", "> UN  10.244.0.5  …  Rack1-K8Demo", "> UN  10.244.0.6  …  Rack1-K8Demo", "> UN  10.244.0.7  …  Rack1-K8Demo"],
       flows: [["dev", "c0", "req", "nodetool status"], ["c0", "dev", "res", "UN ×3"]],
@@ -50,6 +55,7 @@ htbLesson("k8s-cassandra", {
     {
       title: "Scale lên 4",
       text: "Sửa replicas từ 3 thành 4. cassandra-3 ra đời, hỏi seed và gia nhập vòng; dữ liệu được chia lại cho 4 node.",
+      say: "Muốn thêm sức chứa, ta chỉ cần sửa replicas từ ba thành bốn. cassandra-3 ra đời, và các bạn thấy nó làm đúng quy trình cũ: vòng tròn xanh dương hỏi seed cassandra-0, nhận danh sách vòng màu xanh lá. Sau đó dữ liệu được chia lại cho cả bốn node. Mở rộng database phân tán trở nên đơn giản như sửa một con số.",
       focus: ["dev", "c0", "c3"], dim: ["svc"],
       cmd: ["kubectl edit statefulset cassandra", "# replicas: 3 → 4", "kubectl get statefulset cassandra", "> cassandra   4   4   …"],
       flows: [["c3", "c0", "hs", "seed?"], ["c0", "c3", "res", "danh sách vòng"]],
@@ -58,6 +64,7 @@ htbLesson("k8s-cassandra", {
     {
       title: "Dừng an toàn và dọn dẹp",
       text: "Khi Pod dừng, preStop chạy nodetool drain để ghi hết dữ liệu xuống đĩa; terminationGracePeriodSeconds là 500 giây cho việc này. Xoá StatefulSet không xoá ổ: chờ hết thời gian đó rồi xoá PVC.",
+      say: "Khi Pod dừng, lệnh preStop chạy nodetool drain để ghi hết dữ liệu xuống đĩa, và Pod được cho tới 500 giây để làm việc này. Xoá StatefulSet không xoá ổ, nên phải chờ hết thời gian đó rồi mới xoá PVC. Tóm lại cả bài: headless Service cho tên ổn định, seed giúp node mới vào vòng, scale chỉ là đổi số, và dừng phải có thời gian để dữ liệu an toàn.",
       focus: ["dev"], down: ["c0", "c1", "c2", "c3"], dim: ["svc"],
       cmd: ["grace=$(kubectl get pod cassandra-0 -o=jsonpath='{.spec.terminationGracePeriodSeconds}') \\", "  && kubectl delete statefulset -l app=cassandra \\", "  && sleep $grace \\", "  && kubectl delete persistentvolumeclaim -l app=cassandra", "kubectl delete service -l app=cassandra"],
       stats: { desired: "0", ready: "—", ring: "—" },

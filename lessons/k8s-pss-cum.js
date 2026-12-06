@@ -14,12 +14,14 @@ htbLesson("k8s-pss-cum", {
     {
       title: "Ba mức, ba chế độ",
       text: "Ba mức từ lỏng tới chặt: privileged (không giới hạn), baseline (chặn kiểu leo thang đặc quyền đã biết), restricted (theo thực hành tốt nhất). Ba chế độ: enforce (từ chối), warn (cho qua nhưng cảnh báo người dùng), audit (ghi vào nhật ký kiểm toán).",
+      say: "Bài này hướng dẫn áp Pod Security Standards cho cả cụm. Trước hết, có ba mức từ lỏng tới chặt. Privileged là không giới hạn gì. Baseline chặn các kiểu leo thang đặc quyền đã biết. Restricted thì theo thực hành tốt nhất. Song song đó có ba chế độ: enforce là từ chối hẳn, warn là cho qua nhưng cảnh báo, còn audit là ghi lại vào nhật ký kiểm toán.",
       focus: ["api"], dim: ["dev", "cfg", "good", "bad"],
       stats: { enforce: "—", warn: "—", audit: "—" },
     },
     {
       title: "Thử trước khi siết",
       text: "Trên một cụm kind chưa có chính sách, dùng --dry-run=server để hỏi “nếu áp mức này cho mọi namespace thì Pod nào vi phạm?”. privileged: không cảnh báo. baseline và restricted: nhiều Pod hệ thống trong kube-system vi phạm.",
+      say: "Đừng vội siết ngay. Trên một cụm kind chưa có chính sách, ta dùng chế độ chạy thử phía server để hỏi: nếu áp mức này cho mọi namespace thì Pod nào vi phạm? Các bạn thấy gói tin màu cam đi tới API server, và câu trả lời màu xanh mang theo cảnh báo. Với privileged thì không sao, nhưng với baseline và restricted, nhiều Pod hệ thống trong kube-system vi phạm.",
       focus: ["dev", "api"], dim: ["cfg", "good", "bad"],
       cmd: ["kind create cluster --name psa-wo-cluster-pss", "kubectl label --dry-run=server --overwrite ns --all pod-security.kubernetes.io/enforce=restricted", "> Warning: existing pods in namespace \"kube-system\" violate the new PodSecurity enforce level \"restricted:latest\""],
       flows: [["dev", "api", "req", "dry-run restricted"], ["api", "dev", "res", "⚠ cảnh báo"]],
@@ -27,6 +29,7 @@ htbLesson("k8s-pss-cum", {
     {
       title: "Viết cấu hình mặc định",
       text: "File AdmissionConfiguration cho plugin PodSecurity: enforce baseline, audit và warn restricted, phiên bản latest. Miễn trừ namespace kube-system vì Pod hệ thống cần quyền cao.",
+      say: "Dựa trên kết quả chạy thử, ta viết file AdmissionConfiguration cho plugin PodSecurity. Chế độ enforce đặt mức baseline, nghĩa là chặn những gì nguy hiểm rõ ràng. Còn audit và warn đặt mức restricted, để biết Pod nào còn chưa đạt chuẩn cao nhất. Namespace kube-system được miễn trừ, vì Pod hệ thống cần quyền cao để hoạt động.",
       focus: ["cfg"], dim: ["dev", "good", "bad"],
       cmd: ["# /tmp/pss/cluster-level-pss.yaml", "# defaults:", "#   enforce: \"baseline\"", "#   audit: \"restricted\"", "#   warn: \"restricted\"", "# exemptions:", "#   namespaces: [kube-system]"],
       stats: { enforce: "baseline", warn: "restricted", audit: "restricted" },
@@ -34,6 +37,7 @@ htbLesson("k8s-pss-cum", {
     {
       title: "Dựng cụm mới với cấu hình đó",
       text: "Cấu hình kind truyền file vào API server qua cờ admission-control-config-file. Cách này chỉ áp dụng khi dựng cụm mới.",
+      say: "Tiếp theo ta dựng một cụm kind mới. Các bạn thấy gói tin màu cam đi từ Admission cfg sang API server, nghĩa là file cấu hình được truyền vào API server qua một cờ khởi động. Lưu ý rằng cách này chỉ áp dụng được khi dựng cụm mới, vì cờ đó phải có ngay từ lúc API server khởi động.",
       focus: ["cfg", "api"], dim: ["dev", "good", "bad"],
       cmd: ["kind create cluster --name psa-with-cluster-pss --config /tmp/pss/cluster-config.yaml", "kubectl cluster-info --context kind-psa-with-cluster-pss"],
       flows: [["cfg", "api", "req", "admission-control-config-file"]],
@@ -41,6 +45,7 @@ htbLesson("k8s-pss-cum", {
     {
       title: "Pod đạt baseline: được tạo, kèm cảnh báo",
       text: "Pod nginx bình thường đạt baseline nên được tạo. Nhưng nó chưa đạt restricted, nên chế độ warn in ra cảnh báo những gì còn thiếu.",
+      say: "Giờ thử tạo một Pod nginx bình thường. Các bạn thấy gói tin màu cam đi tới API server, rồi sang Pod nginx, nghĩa là Pod được tạo vì đạt baseline. Nhưng gói tin màu xanh quay về kubectl mang theo cảnh báo, vì Pod chưa đạt restricted. Chế độ warn liệt kê những gì còn thiếu, như chưa chạy bằng người dùng thường, chưa có seccomp.",
       focus: ["dev", "api", "good"], dim: ["cfg", "bad"],
       cmd: ["kubectl apply -f https://k8s.io/examples/security/example-baseline-pod.yaml", "> Warning: would violate PodSecurity \"restricted:latest\": allowPrivilegeEscalation != false, unrestricted capabilities, runAsNonRoot != true, seccompProfile", "> pod/nginx created"],
       flows: [["dev", "api", "req", "tạo nginx"], ["api", "good", "req", "cho tạo"], ["api", "dev", "res", "⚠ restricted"]],
@@ -48,6 +53,7 @@ htbLesson("k8s-pss-cum", {
     {
       title: "Pod vi phạm baseline: bị từ chối",
       text: "Minh hoạ thêm: Pod xin privileged: true vi phạm baseline. Chế độ enforce chặn ngay, Pod không bao giờ được tạo.",
+      say: "Còn đây là một Pod xin quyền privileged, vi phạm baseline. Các bạn thấy gói tin màu đỏ dừng giữa đường tới Pod đặc quyền, và một gói đỏ khác quay về kubectl báo Forbidden. Chế độ enforce chặn ngay từ cửa, Pod không bao giờ được tạo. Đây chính là khác biệt giữa enforce và warn.",
       focus: ["dev", "api", "bad"], dim: ["cfg", "good"],
       cmd: ["> Error from server (Forbidden): pods \"…\" is forbidden: violates PodSecurity \"baseline:latest\": privileged"],
       flows: [["dev", "api", "req", "Pod đặc quyền"], ["api", "bad", "fail", "từ chối"], ["api", "dev", "fail", "Forbidden"]],
@@ -55,6 +61,7 @@ htbLesson("k8s-pss-cum", {
     {
       title: "Dọn dẹp",
       text: "Xoá cả hai cụm kind.",
+      say: "Cuối cùng, xoá cả hai cụm kind đã dựng. Tóm lại cả bài: hãy chạy thử trước khi siết, đặt enforce ở baseline để chặn cái nguy hiểm, dùng warn và audit ở restricted để thấy chỗ cần cải thiện, và miễn trừ kube-system. Muốn áp cho cụm đang chạy mà không dựng lại, các bạn gắn nhãn cho từng namespace, như ở bài tiếp theo.",
       focus: ["dev"], dim: ["cfg", "api", "good", "bad"],
       cmd: ["kind delete cluster --name psa-with-cluster-pss", "kind delete cluster --name psa-wo-cluster-pss"],
       note: "Muốn áp cho cụm đang chạy mà không dựng lại? Gắn nhãn cho từng namespace, xem bài tiếp theo.",

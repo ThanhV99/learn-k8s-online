@@ -16,12 +16,14 @@ htbLesson("k8s-pod-node", {
     {
       title: "Pod: nhóm container sống chung",
       text: "Pod gói một hoặc vài container cùng tài nguyên chung: một IP và dải cổng chung, ổ đĩa chung (volume), và thông tin chạy như phiên bản image, cổng. Các container trong Pod luôn nằm cùng node.",
+      say: "Bài này sẽ mở bên trong một Pod và một node ra xem, và học bốn lệnh kubectl để soi app. Trước hết, Pod là gì? Pod gói một hoặc vài container dùng chung tài nguyên: chung một địa chỉ IP và dải cổng, chung ổ đĩa gọi là volume, và chung thông tin chạy như phiên bản image. Các container trong cùng Pod luôn nằm trên cùng một node.",
       focus: ["app", "vol", "side"], dim: ["dev", "cp", "kubelet", "runtime"],
       stats: { pod: "1", ip: "10.244.0.5", ct: "2" },
     },
     {
       title: "Container trong Pod dùng chung đồ",
       text: "Ví dụ: container phụ tải dữ liệu về, ghi vào volume; container app đọc từ volume để phục vụ. Hai container còn gọi nhau qua localhost vì chung IP.",
+      say: "Dùng chung tài nguyên để làm gì? Các bạn nhìn gói tin màu cam đi từ Container phụ ghi dữ liệu vào Volume, rồi gói tin màu xanh đưa dữ liệu sang Container app để phục vụ. Hai container còn gọi nhau qua localhost vì chung IP. Nhưng nhớ: chỉ gộp chung Pod khi các container gắn chặt với nhau. Còn lại, mỗi app nên có một Pod riêng.",
       focus: ["app", "vol", "side"], dim: ["dev", "cp", "kubelet", "runtime"],
       flows: [["side", "vol", "req", "ghi dữ liệu"], ["vol", "app", "res", "đọc dữ liệu"]],
       note: "Chỉ gộp container vào chung một Pod khi chúng gắn chặt và cần chia sẻ tài nguyên. Còn lại, mỗi app một Pod.",
@@ -29,12 +31,14 @@ htbLesson("k8s-pod-node", {
     {
       title: "Ai dựng Pod trên node",
       text: "Trên mỗi node, kubelet nhận mô tả Pod từ control plane rồi nhờ container runtime kéo image, giải nén và chạy từng container.",
+      say: "Vậy ai dựng Pod lên node? Các bạn nhìn gói tin màu cam: Control plane gửi mô tả Pod cho kubelet. Kubelet chuyển tiếp sang Runtime, nhờ nó kéo image và chạy. Cuối cùng là hai vòng tròn viền xanh dương, khởi động cả hai container cùng lúc. Kubelet chỉ huy, còn runtime mới là người thực sự chạy container.",
       focus: ["cp", "kubelet", "runtime", "app", "side"], dim: ["dev", "vol"],
       flows: [["cp", "kubelet", "req", "mô tả Pod"], ["kubelet", "runtime", "req", "chạy"], [["runtime", "app", "hs", "start"], ["runtime", "side", "hs", "start"]]],
     },
     {
       title: "kubectl get: liệt kê",
       text: "Bốn lệnh hay dùng nhất để soi app: get (liệt kê), describe (chi tiết), logs (nhật ký), exec (chạy lệnh trong container). Bắt đầu với get.",
+      say: "Giờ chuyển sang việc soi app. Có bốn lệnh hay dùng nhất: get để liệt kê, describe để xem chi tiết, logs để đọc nhật ký, và exec để chạy lệnh trong container. Ta bắt đầu với lệnh kubectl get pods. Các bạn thấy yêu cầu màu cam đi tới Control plane, và câu trả lời màu xanh cho biết có một Pod đang chạy.",
       focus: ["dev", "cp"], dim: ["kubelet", "runtime", "app", "vol", "side"],
       cmd: ["kubectl get pods", "> NAME                                  READY   STATUS    RESTARTS", "> kubernetes-bootcamp-5485cc6795-…   1/1     Running   0"],
       flows: [["dev", "cp", "req", "get pods"], ["cp", "dev", "res", "1 Running"]],
@@ -43,6 +47,7 @@ htbLesson("k8s-pod-node", {
     {
       title: "kubectl describe: xem chi tiết",
       text: "describe in ra IP, image, cổng và các sự kiện trong đời Pod (được lập lịch, kéo image, khởi động…). Đây là chỗ đầu tiên để tìm lý do khi Pod lỗi.",
+      say: "Lệnh get chỉ cho thấy tổng quát. Muốn biết chi tiết, ta dùng lệnh kubectl describe pods. Các bạn nhìn câu trả lời màu xanh từ Control plane mang về địa chỉ IP, image, cổng 8080, và các sự kiện trong đời Pod như được lập lịch, kéo image, khởi động. Khi Pod gặp lỗi, đây là chỗ đầu tiên các bạn nên nhìn vào.",
       focus: ["dev", "cp"], dim: ["kubelet", "runtime", "app", "vol", "side"],
       cmd: ["kubectl describe pods", "> IP:     10.244.0.5", "> Image:  gcr.io/google-samples/kubernetes-bootcamp:v1", "> Port:   8080/TCP", "> Events: Scheduled · Pulled · Created · Started"],
       flows: [["dev", "cp", "req", "describe pods"], ["cp", "dev", "res", "IP · image · events"]],
@@ -50,6 +55,7 @@ htbLesson("k8s-pod-node", {
     {
       title: "kubectl logs: đọc nhật ký",
       text: "Những gì app in ra stdout được kubelet giữ lại. logs đi qua control plane tới kubelet để lấy về.",
+      say: "Những gì app in ra màn hình đều được kubelet giữ lại. Lệnh kubectl logs lấy chúng về cho bạn. Các bạn theo dõi đường đi: yêu cầu màu cam đi từ kubectl tới Control plane, xuống kubelet, rồi tới Container app. Sau đó nhật ký màu xanh đi ngược lại đúng con đường ấy về máy bạn. Bạn không cần đăng nhập vào node.",
       focus: ["dev", "cp", "kubelet", "app"], dim: ["runtime", "vol", "side"],
       cmd: ["kubectl logs \"$POD_NAME\"", "> Kubernetes Bootcamp App Started At: …  | Running On: kubernetes-bootcamp-… "],
       flows: [["dev", "cp", "req", "logs"], ["cp", "kubelet", "req", "logs"], ["kubelet", "app", "req", "stdout"], ["app", "kubelet", "res", "nhật ký"], ["kubelet", "cp", "res", "nhật ký"], ["cp", "dev", "res", "nhật ký"]],
@@ -57,6 +63,7 @@ htbLesson("k8s-pod-node", {
     {
       title: "kubectl exec: chui vào container",
       text: "exec chạy lệnh ngay trong container: xem biến môi trường, mở shell, đọc mã nguồn server.js, gọi thử app qua localhost:8080 từ bên trong.",
+      say: "Lệnh cuối là kubectl exec, cho phép chạy lệnh ngay trong container. Các bạn thấy yêu cầu màu cam đi qua Control plane tới kubelet, rồi vòng tròn xanh dương mở shell trong Container app. Từ bên trong, bạn xem biến môi trường, đọc mã nguồn, hay gọi thử app ở cổng 8080. Tóm lại, Pod gắn với node tới khi bị xoá. Nếu node hỏng, Kubernetes dựng Pod giống hệt trên node khác, với IP mới.",
       focus: ["dev", "cp", "kubelet", "app"], dim: ["runtime", "vol", "side"],
       cmd: ["kubectl exec \"$POD_NAME\" -- env", "kubectl exec -ti $POD_NAME -- bash", "# giờ đang ở trong container:", "cat server.js", "curl http://localhost:8080", "> Hello Kubernetes bootcamp! | Running on: … | v=1", "exit"],
       flows: [["dev", "cp", "req", "exec bash"], ["cp", "kubelet", "req", "exec"], ["kubelet", "app", "hs", "mở shell"]],

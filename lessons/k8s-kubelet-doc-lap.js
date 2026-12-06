@@ -15,6 +15,7 @@ htbLesson("k8s-kubelet-doc-lap", {
     {
       title: "kubelet không cần control plane",
       text: "Bình thường kubelet nhận việc từ API server. Chạy không có --kubeconfig, kubelet làm việc một mình: đọc file manifest trong thư mục staticPodPath và chạy các Pod đó (Pod tĩnh). Hợp để học hoặc chạy vài Pod trên một máy.",
+      say: "Hôm nay ta thử một điều thú vị: chạy kubelet hoàn toàn một mình. Bình thường kubelet nhận việc từ API server. Nhưng nếu chạy không có kubeconfig, nó tự đọc các file manifest trong một thư mục và chạy những Pod đó, gọi là Pod tĩnh. Hợp để học, hoặc chạy vài Pod trên một máy. Lưu ý: cấu hình trong bài tắt xác thực cho đơn giản, không an toàn, chỉ dùng để học.",
       focus: ["kubelet", "manifest", "pod"], dim: ["sysd", "crio", "you"],
       stats: { kubelet: "—", runtime: "—", pods: "—" },
       note: "Cấu hình trong bài tắt xác thực để đơn giản: không an toàn, chỉ dùng để học.",
@@ -22,12 +23,14 @@ htbLesson("k8s-kubelet-doc-lap", {
     {
       title: "Chuẩn bị máy",
       text: "kubelet mặc định không chạy khi có swap nên tắt swap (hoặc đặt failSwapOn: false). Bật chuyển tiếp gói IPv4 để mạng Pod hoạt động.",
+      say: "Đầu tiên chuẩn bị máy. Mặc định kubelet không chịu chạy khi có swap, nên ta tắt swap, hoặc đặt failSwapOn bằng false. Tiếp theo bật chuyển tiếp gói IPv4, vì không có nó thì gói tin không đi qua lại giữa các Pod được, và mạng Pod sẽ không hoạt động.",
       focus: ["sysd"], dim: ["kubelet", "crio", "manifest", "you", "pod"],
       cmd: ["sudo swapoff -a", "cat <<EOF | sudo tee /etc/sysctl.d/k8s.conf", "net.ipv4.ip_forward = 1", "EOF", "sudo sysctl --system"],
     },
     {
       title: "Cài container runtime CRI-O",
       text: "CRI-O chạy container theo chuẩn CRI mà kubelet hiểu. Bộ cài kèm plugin mạng bridge: Pod nhận IP trong dải 10.85.0.0/16 qua cầu cni0.",
+      say: "kubelet không tự chạy container, nó cần một container runtime. Ở đây ta dùng CRI-O, chạy container theo chuẩn CRI mà kubelet hiểu. Bộ cài kèm sẵn plugin mạng bridge, nên mỗi Pod sẽ nhận một địa chỉ IP trong dải riêng, thông qua một cầu mạng tên cni0.",
       focus: ["crio"], dim: ["sysd", "kubelet", "manifest", "you", "pod"],
       cmd: ["sudo bash crio-install", "sudo systemctl daemon-reload", "sudo systemctl enable --now crio.service"],
       stats: { runtime: "CRI-O" },
@@ -35,12 +38,14 @@ htbLesson("k8s-kubelet-doc-lap", {
     {
       title: "Cấu hình kubelet",
       text: "Tải binary kubelet và viết /etc/kubernetes/kubelet.yaml: thư mục Pod tĩnh, socket của CRI-O, cổng chỉ đọc 10255 để xem trạng thái.",
+      say: "Giờ tải binary kubelet và viết file cấu hình. Ba điều quan trọng nhất: thư mục chứa Pod tĩnh, đường dẫn tới socket của CRI-O, và cổng chỉ đọc 10255 để xem trạng thái. Phần xác thực và phân quyền được nới hết cho dễ học. Một lần nữa, đừng làm vậy trên máy thật.",
       focus: ["kubelet"], dim: ["sysd", "crio", "manifest", "you", "pod"],
       cmd: ["# kind: KubeletConfiguration", "# staticPodPath: /etc/kubernetes/manifests", "# containerRuntimeEndpoint: unix:///var/run/crio/crio.sock", "# readOnlyPort: 10255", "# authentication: { webhook: { enabled: false } }", "# authorization: { mode: AlwaysAllow }"],
     },
     {
       title: "Để systemd giữ kubelet chạy",
       text: "Unit kubelet.service chạy /usr/bin/kubelet --config=… và Restart=always: kubelet chết thì systemd bật lại.",
+      say: "Ta giao kubelet cho systemd quản lý, với chế độ luôn khởi động lại. Kubelet có chết thì systemd bật lại ngay. Các bạn nhìn gói tin màu cam từ systemd sang kubelet để khởi động nó, rồi vòng tròn viền xanh dương từ kubelet sang CRI-O, tức là hai bên nối với nhau qua CRI. Gọi thử cổng 10255 thấy healthz báo ổn.",
       focus: ["sysd", "kubelet"], dim: ["crio", "manifest", "you", "pod"],
       cmd: ["sudo systemctl daemon-reload", "sudo systemctl enable --now kubelet.service", "curl http://localhost:10255/healthz?verbose", "> [+]ping ok", "> [+]syncloop ok", "> healthz check passed"],
       flows: [["sysd", "kubelet", "req", "start"], ["kubelet", "crio", "hs", "nối CRI"]],
@@ -49,6 +54,7 @@ htbLesson("k8s-kubelet-doc-lap", {
     {
       title: "Thả file manifest vào thư mục",
       text: "Copy static-web.yaml (nginx, cổng 80) vào /etc/kubernetes/manifests. kubelet phát hiện file mới, nhờ CRI-O kéo image và chạy Pod.",
+      say: "Đến phần hay nhất: chỉ cần copy file static-web vào thư mục manifests. Gói tin màu cam đi từ static-web sang kubelet, vì kubelet phát hiện có file mới. Kubelet nhờ CRI-O kéo image nginx, rồi CRI-O khởi động Pod static-web. Không có lệnh kubectl nào, không có API server nào, chỉ là một file trong thư mục.",
       focus: ["manifest", "kubelet", "crio", "pod"], dim: ["sysd", "you"],
       cmd: ["sudo cp static-web.yaml /etc/kubernetes/manifests/"],
       flows: [["manifest", "kubelet", "req", "file mới"], ["kubelet", "crio", "req", "chạy nginx"], ["crio", "pod", "req", "start"]],
@@ -57,6 +63,7 @@ htbLesson("k8s-kubelet-doc-lap", {
     {
       title: "Tìm IP Pod và gọi thử",
       text: "Hỏi cổng chỉ đọc 10255 để lấy IP Pod, rồi curl thẳng vào đó.",
+      say: "Pod chạy rồi, nhưng địa chỉ nó là gì? Các bạn nhìn gói tin màu cam từ Bạn hỏi cổng 10255 của kubelet, và câu trả lời màu xanh mang về IP của Pod. Sau đó gói tin màu cam đi thẳng tới Pod static-web, và Pod trả về trang chào mừng của nginx. Mọi thứ chạy mà không cần control plane.",
       focus: ["you", "kubelet", "pod"], dim: ["sysd", "manifest"],
       cmd: ["curl http://localhost:10255/pods | jq '.items[].status.podIP'", "> \"10.85.0.4\"", "curl http://10.85.0.4", "> <title>Welcome to nginx!</title>"],
       flows: [["you", "kubelet", "req", ":10255/pods"], ["kubelet", "you", "res", "10.85.0.4"], ["you", "pod", "req", "GET /"], ["pod", "you", "res", "nginx"]],
@@ -64,6 +71,7 @@ htbLesson("k8s-kubelet-doc-lap", {
     {
       title: "Giới hạn và dọn dẹp",
       text: "Pod tĩnh không dùng được ConfigMap hay Secret, và kubelet một mình không nhận việc từ control plane. Dọn: tắt kubelet và CRI-O, xoá binary, thư mục cấu hình, log và CNI.",
+      say: "Tất nhiên có giới hạn: Pod tĩnh không dùng được ConfigMap hay Secret, và kubelet một mình không nhận việc từ control plane. Gói tin màu đỏ từ systemd sang kubelet là lúc ta dừng nó. Sau đó xoá binary, cấu hình, log và CNI. Tóm lại: kubelet chỉ cần một runtime và một thư mục manifest là đủ để chạy Pod.",
       focus: ["sysd"], down: ["kubelet", "crio", "pod"], dim: ["manifest", "you"],
       cmd: ["sudo systemctl disable --now kubelet.service", "sudo rm -rf /etc/kubernetes /var/lib/kubelet /var/log/containers /var/log/pods /usr/bin/kubelet", "sudo systemctl disable --now crio.service", "sudo rm -rf /opt/cni /etc/cni /var/lib/cni"],
       flows: [["sysd", "kubelet", "fail", "stop"]],

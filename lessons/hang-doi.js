@@ -13,12 +13,14 @@ htbLesson("hang-doi", {
     {
       title: "Không có hàng đợi",
       text: "Khách bấm Đặt hàng. Nếu API tự gửi mail, tạo vận đơn, cập nhật kho rồi mới trả lời thì khách chờ vài giây — và chỉ cần dịch vụ mail chậm là đơn lỗi theo.",
+      say: "Bài này nói về hàng đợi tin nhắn, và để thấy nó cần thiết, hãy bắt đầu từ lúc chưa có nó. Khách bấm Đặt hàng. Nếu API tự gửi mail, tạo vận đơn, cập nhật kho rồi mới trả lời, khách phải chờ hơn hai giây. Tệ hơn, chỉ cần dịch vụ mail chậm là cả đơn hàng lỗi theo. API đang gánh quá nhiều việc không cần làm ngay.",
       focus: ["api"], dim: ["queue", "w1", "w2", "dlq"],
       stats: { phanhoi: "2.400 ms", ton: "—", worker: "—" },
     },
     {
       title: "Bỏ việc vào hàng đợi",
       text: "API chỉ lưu đơn rồi đẩy một tin “đơn #981 mới” vào hàng đợi và trả lời khách ngay “đã nhận đơn”.",
+      say: "Giải pháp là tách việc ra. API chỉ lưu đơn, rồi đẩy một tin nhắn vào hàng đợi. Các bạn nhìn gói tin màu cam đi từ API đặt đơn sang Hàng đợi. Ngay sau đó, API trả lời khách là đã nhận đơn. Thời gian phản hồi giảm từ hơn hai giây xuống còn 60 mili giây. Những việc chậm sẽ có người khác lo.",
       focus: ["api", "queue"], dim: ["w1", "w2", "dlq"],
       flows: [["api", "queue", "req", "đơn #981"]],
       stats: { phanhoi: "60 ms", ton: "1" },
@@ -27,6 +29,7 @@ htbLesson("hang-doi", {
     {
       title: "Worker nhận việc và xác nhận",
       text: "Worker lấy tin ra, gửi mail, in vận đơn. Làm xong mới gửi “ack” để hàng đợi xoá hẳn tin đó.",
+      say: "Người lo những việc chậm đó là worker. Các bạn thấy gói tin màu cam đi từ Hàng đợi tới Worker 1. Worker gửi mail, in vận đơn. Làm xong hẳn, nó mới gửi lại tín hiệu xác nhận màu xanh, gọi là ack. Chỉ khi nhận được ack, hàng đợi mới xoá tin đó. Thứ tự này rất quan trọng, vì nó đảm bảo không việc nào bị mất.",
       focus: ["queue", "w1"], dim: ["w2", "dlq"],
       flows: [["queue", "w1", "req", "đơn #981"], ["w1", "queue", "res", "ack"]],
       stats: { ton: "0", worker: "1" },
@@ -35,6 +38,7 @@ htbLesson("hang-doi", {
     {
       title: "Giờ cao điểm: tin dồn lại",
       text: "Flash sale, đơn đổ về liên tục. API vẫn trả lời nhanh vì chỉ việc đẩy tin; số tin chờ tăng lên, nhưng không mất đơn nào.",
+      say: "Giờ đến flash sale. Các bạn nhìn các gói tin màu cam liên tục đổ từ API vào Hàng đợi. API vẫn trả lời nhanh, vì nó chỉ việc đẩy tin. Số tin chờ tăng lên hơn một nghìn, nhưng không mất đơn nào. Hàng đợi đóng vai trò bộ giảm xóc: nó hấp thụ đợt tăng đột biến, để phía sau xử lý dần theo sức của mình.",
       focus: ["api", "queue"], dim: ["w2", "dlq"],
       flows: [[["api", "queue", "req", "#982"]], [["api", "queue", "req", "#983"]], [["api", "queue", "req", "#984"]]],
       stats: { ton: "1.200", phanhoi: "60 ms" },
@@ -44,6 +48,7 @@ htbLesson("hang-doi", {
     {
       title: "Thêm worker",
       text: "Bật thêm Worker 2. Hai worker cùng lấy tin từ một hàng đợi, mỗi tin chỉ giao cho một worker. Số tin chờ giảm nhanh gấp đôi.",
+      say: "Tin dồn nhiều thì ta bật thêm Worker 2. Các bạn thấy hai gói tin màu cam cùng lúc đi tới hai worker, rồi hai tín hiệu ack màu xanh quay về. Cả hai cùng lấy tin từ một hàng đợi, nhưng mỗi tin chỉ giao cho đúng một worker. Nhờ vậy số tin chờ giảm nhanh gấp đôi. Đây là cách mở rộng rất tự nhiên.",
       focus: ["queue", "w1", "w2"], dim: ["dlq"],
       flows: [[["queue", "w1", "req", "#982"], ["queue", "w2", "req", "#983"]], [["w1", "queue", "res", "ack"], ["w2", "queue", "res", "ack"]]],
       stats: { worker: "2", ton: "340" },
@@ -52,6 +57,7 @@ htbLesson("hang-doi", {
     {
       title: "Worker chết giữa chừng",
       text: "Worker 1 đang xử lý đơn #990 thì sập, không kịp ack. Hết thời gian chờ, hàng đợi coi như chưa ai làm và giao lại tin đó cho Worker 2.",
+      say: "Điều gì xảy ra khi worker chết giữa chừng? Các bạn nhìn gói tin màu đỏ tới Worker 1 dừng giữa đường: nó sập trước khi kịp ack. Hết thời gian chờ, hàng đợi coi như việc chưa làm, và giao lại tin cho Worker 2. Vì một tin có thể được giao hơn một lần, việc xử lý phải idempotent, tức làm hai lần cũng ra kết quả như một lần, ví dụ kiểm tra xem đã gửi mail cho đơn này chưa.",
       focus: ["queue", "w2"], down: ["w1"], dim: ["dlq"],
       flows: [["queue", "w1", "fail", "#990"], ["queue", "w2", "req", "#990 (lần 2)"], ["w2", "queue", "res", "ack"]],
       stats: { worker: "1" },
@@ -60,6 +66,7 @@ htbLesson("hang-doi", {
     {
       title: "Tin lỗi mãi thì cho ra hàng riêng",
       text: "Đơn #995 có địa chỉ hỏng, xử lý lần nào cũng lỗi. Sau 3 lần thử, tin được chuyển sang hàng lỗi (dead-letter queue) để người kiểm tra, thay vì chặn cả hàng.",
+      say: "Cuối cùng, có những tin lỗi mãi không xong, như đơn có địa chỉ hỏng. Các bạn thấy Worker 2 báo lỗi màu đỏ, và sau ba lần thử, tin bị chuyển sang Hàng lỗi để người vào xem, thay vì chặn cả hàng. Tóm lại, hàng đợi giúp API trả lời nhanh, chịu được giờ cao điểm, dễ thêm worker, và không mất việc khi có sự cố.",
       focus: ["queue", "w2", "dlq"], down: ["w1"],
       flows: [["queue", "w2", "req", "#995"], ["w2", "queue", "fail", "lỗi ×3"], ["queue", "dlq", "fail", "#995"]],
       badges: { dlq: "1" },

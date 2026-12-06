@@ -347,10 +347,152 @@
       : `✓ Xong bài · Làm bài kiểm tra →`;
 
     history.replaceState(null, "", `#/${lesson.id}/${step + 1}`);
-    runFlows();
+    animateStep();
   }
   $("#step-list").onclick = e => { const b = e.target.closest("[data-step]"); if (b) showStep(+b.dataset.step); };
-  $("#replay-btn").onclick = () => runFlows();
+  $("#replay-btn").onclick = () => animateStep();
+
+  // ---------- giọng đọc: một phần của “Tự chạy” (Web Speech API, giọng tiếng Việt có sẵn trên máy) ----------
+  // Khi tự chạy, mỗi bước được giảng bằng giọng nói: tên bước + say (lời giảng viết riêng). Nút 🔊 cạnh “Tự chạy”
+  // chỉ để tắt/bật tiếng; bấm Tiếp/Lùi tay khi không tự chạy thì không đọc. Máy không có giọng tiếng Việt: tự chạy không tiếng.
+  const synth = window.speechSynthesis;
+  let viVoice = null, voiceOn = store.get("htb-voice", true), speakToken = 0, utterances = [];
+  function pickVoice() {
+    const vs = synth ? synth.getVoices().filter(v => /^vi/i.test(v.lang)) : [];
+    // ưu tiên giọng tự nhiên (Edge: “… Online (Natural)”), rồi giọng Google, rồi giọng bất kỳ
+    viVoice = vs.find(v => /natural|online/i.test(v.name)) || vs.find(v => /google/i.test(v.name)) || vs[0] || null;
+    updateVoiceBtn();
+  }
+  function updateVoiceBtn() {
+    const b = $("#voice-btn"), on = voiceOn && !!viVoice;
+    b.classList.toggle("off", !viVoice);  // không khoá nút: bấm vào sẽ hiện hướng dẫn cài giọng
+    b.setAttribute("aria-pressed", on);
+    b.textContent = on ? "🔊" : "🔇";
+    b.title = !viVoice ? "Máy này chưa có giọng đọc tiếng Việt nên tự chạy không có tiếng (bấm để xem cách sửa)"
+      : on ? `Giọng giảng khi tự chạy: bật (V để tắt) · ${viVoice.name}` : "Giọng giảng khi tự chạy: tắt (V để bật)";
+    b.setAttribute("aria-label", b.title);
+  }
+  // bỏ ký hiệu đọc lên khó nghe: mũi tên thành “rồi”, bỏ ngoặc kép và emoji
+  const speakable = t => String(t || "").replace(/\s*[→⇒]\s*/g, ", rồi ").replace(/[←“”"«»]/g, " ")
+    .replace(/\p{Extended_Pictographic}|\uFE0F/gu, "").replace(/\s+/g, " ").trim();
+  // có say (lời giảng đã tóm ý cả phần giải thích lẫn ghi chú): đọc tên bước + say; chưa có thì đọc text + note
+  const stepSpeech = s => (s.say ? [s.title + ".", s.say] : [s.title + ".", s.text, s.note ? "Ghi nhớ: " + s.note : ""])
+    .map(speakable).filter(Boolean).join(" ");
+  function stopSpeech() { speakToken++; utterances = []; if (synth) synth.cancel(); }
+  // đọc text; trả về promise xong khi đọc hết (hoặc bị huỷ / lỗi, hoặc quá thời gian dự phòng nếu trình duyệt không báo)
+  function speak(text) {
+    stopSpeech();
+    const my = speakToken;
+    // chia theo câu: Chrome hay tự ngắt khi một lần đọc quá dài
+    const parts = text.split(/(?<=[.!?…])\s+/).filter(Boolean);
+    return new Promise(resolve => {
+      if (!parts.length) return resolve();
+      let started = false, guard = 0, noStart = 0;
+      const finish = () => { clearTimeout(guard); clearTimeout(noStart); resolve(); };
+      guard = setTimeout(finish, 8000 + 600 * text.split(" ").length);
+      utterances = parts.map((p, i) => {  // giữ tham chiếu để trình duyệt không thu hồi giữa chừng (mất sự kiện onend)
+        const u = new SpeechSynthesisUtterance(p);
+        u.voice = viVoice; u.lang = viVoice.lang; u.rate = 1;
+        u.onstart = () => { started = true; };
+        u.onerror = e => {  // bị huỷ do chuyển bước là bình thường; lỗi khác thì báo cho người dùng biết
+          if (my === speakToken && e.error !== "interrupted" && e.error !== "canceled") voiceProblem(e.error);
+          finish();
+        };
+        if (i === parts.length - 1) u.onend = finish;
+        return u;
+      });
+      // Chrome: gọi speak() ngay sau cancel() đôi khi bị bỏ qua không báo lỗi, nên đợi một nhịp;
+      // resume() phòng khi bộ đọc của trình duyệt bị kẹt ở trạng thái tạm dừng
+      setTimeout(() => {
+        if (my !== speakToken) return finish();
+        synth.resume();
+        utterances.forEach(u => synth.speak(u));
+      }, 80);
+      // không bắt đầu đọc sau 4 giây (không lỗi, không tiếng): báo để người dùng biết mà xử lý
+      noStart = setTimeout(() => { if (!started && my === speakToken) voiceProblem("không bắt đầu đọc"); }, 4000);
+    });
+  }
+  function voiceProblem(code) {
+    console.warn("Giọng đọc không phát được:", code, viVoice && viVoice.name);
+    const n = $("#step-note");
+    n.textContent = code === "not-allowed"
+      ? "🔈 Trình duyệt chặn phát âm thanh vì bạn chưa bấm vào trang lần nào. Bấm Dừng rồi bấm Tự chạy lại để nghe."
+      : `🔈 Trình duyệt không phát được giọng “${viVoice ? viVoice.name : "?"}” (lỗi: ${code}). Kiểm tra loa, âm lượng và tab có bị tắt tiếng không. Giọng “Online” cần có mạng. Nếu vẫn không được, thử mở bằng Microsoft Edge hoặc tải lại trang.`;
+    n.classList.remove("hidden");
+  }
+  // có giọng tiếng Việt không; không có thì hiện hướng dẫn trong ô ghi chú
+  function ensureVoice() {
+    if (!viVoice) pickVoice();  // trình duyệt có thể nạp danh sách giọng chậm: tìm lại một lần
+    if (viVoice) return true;
+    const n = $("#step-note");
+    n.textContent = synth
+      ? "🔇 Tự chạy đang không có tiếng vì trình duyệt chưa tìm thấy giọng đọc tiếng Việt trên máy này. Cách sửa: mở trang bằng Microsoft Edge (có sẵn giọng Hoài My, Nam Minh), hoặc vào Windows Settings → Time & Language → Speech → Add voices → Tiếng Việt, cài xong thì tắt hẳn trình duyệt rồi mở lại."
+      : "🔇 Trình duyệt này không hỗ trợ đọc to (Web Speech API) nên tự chạy không có tiếng. Hãy thử Microsoft Edge.";
+    n.classList.remove("hidden");
+    return false;
+  }
+  function toggleVoice() {
+    if (!ensureVoice()) return;
+    voiceOn = !voiceOn;
+    store.set("htb-voice", voiceOn);
+    updateVoiceBtn();
+    // đang tự chạy: bật tiếng thì giảng lại bước hiện tại; tắt tiếng thì dừng đọc, tự chạy chuyển sang chờ theo độ dài chữ
+    if (playing) { if (voiceOn) animateStep(); else stopSpeech(); }
+  }
+  $("#voice-btn").onclick = () => { if (lesson) toggleVoice(); };
+  if (synth) { pickVoice(); synth.addEventListener("voiceschanged", pickVoice); } else updateVoiceBtn();
+  addEventListener("pagehide", stopSpeech);
+
+  // ---------- tự chạy: hết gói tin của bước thì chờ đủ thời gian đọc rồi sang bước sau ----------
+  let playing = false, autoTimer = 0, autoBar = null;
+  // thời gian đọc (ms) sau khi gói tin chạy xong: theo số chữ của phần giải thích, lệnh terminal và ghi chú
+  function readTime(s) {
+    const words = t => (t || "").split(/\s+/).filter(Boolean).length;
+    const ms = 1500 + 230 * (words(s.text) + words(s.note)) + 700 * [].concat(s.cmd || []).length;
+    return Math.min(16000, Math.max(3500, ms));
+  }
+  function stopAutoTimer() {
+    clearTimeout(autoTimer);
+    if (autoBar) { autoBar.cancel(); autoBar = null; }
+  }
+  function setPlaying(on) {
+    playing = on;
+    if (!on) { stopAutoTimer(); stopSpeech(); }
+    const b = $("#play-btn");
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on);
+    b.textContent = on ? "⏸ Dừng" : "▶ Tự chạy";
+    b.title = on ? "Dừng tự chạy (Space)" : "Tự chạy và giảng các bước còn lại (Space)";
+  }
+  // chạy gói tin của bước hiện tại; nếu đang tự chạy thì giảng bằng giọng nói cùng lúc, xong cả hai mới đếm giờ sang bước sau
+  function animateStep() {
+    stopAutoTimer();
+    stopSpeech();
+    const flows = runFlows(), t = runToken;
+    const voiced = playing && voiceOn && viVoice && mode === "learn";
+    const speech = voiced ? speak(stepSpeech(lesson.steps[step])) : null;
+    Promise.all([flows, speech]).then(() => {
+      if (!playing || t !== runToken || !lesson || mode !== "learn") return;  // đã chuyển bước / dừng trong lúc chạy
+      if (step >= lesson.steps.length - 1) {  // hết bài: dừng, mời bấm “Xong bài”
+        setPlaying(false);
+        $("#next-btn").classList.add("nudge");
+        return;
+      }
+      // đã giảng xong bằng giọng nói: chỉ nghỉ 1 giây; không có tiếng (hoặc vừa tắt tiếng giữa chừng): chờ theo độ dài chữ
+      const ms = voiced && voiceOn ? 1000 : readTime(lesson.steps[step]);
+      // thanh tiến độ dưới sơ đồ cho biết còn bao lâu tới bước sau
+      autoBar = $("#auto-bar i").animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: ms, fill: "forwards" });
+      autoTimer = setTimeout(() => showStep(step + 1), ms);
+    });
+  }
+  function togglePlay() {
+    if (playing) return setPlaying(false);
+    if (voiceOn) ensureVoice();  // máy không có giọng tiếng Việt: vẫn tự chạy, chỉ báo là không có tiếng
+    setPlaying(true);
+    if (step >= lesson.steps.length - 1) showStep(0);  // đang ở bước cuối: chạy lại từ đầu bài
+    else animateStep();
+  }
+  $("#play-btn").onclick = () => { if (lesson) togglePlay(); };
 
   function next() {
     if (step < lesson.steps.length - 1) return showStep(step + 1);
@@ -372,6 +514,8 @@
     document.body.classList.remove("browsing");
     setTabs(`#/${QUIZ_ROUTE}/${l.id}`);
     if (!changed) return;
+    setPlaying(false);
+    stopSpeech();
     const md = moduleOf(l), t = topicById(topic), mi = topicModules(topic).indexOf(md) + 1;
     const inMod = lessons.filter(x => x.module === l.module);
     $("#crumbs").innerHTML = `${m === "quiz" ? "✍️ Kiểm tra &nbsp;·&nbsp; " : ""}<a href="#/${TOPIC_ROUTE}/${t.id}">${t.icon} ${esc(t.title)}</a> &nbsp;/&nbsp; ${String(mi).padStart(2, "0")}. ${esc(md.title)} &nbsp;/&nbsp; <b>Bài ${inMod.indexOf(l) + 1} / ${inMod.length}</b>`;
@@ -391,6 +535,8 @@
   }
   // thoát bài đang mở (dừng gói tin, huỷ bài đang tải) để vẽ trang duyệt
   function leaveLesson() {
+    setPlaying(false);
+    stopSpeech();
     runToken++; navToken++;
     document.body.classList.remove("loading", "mode-quiz");
     document.body.classList.add("browsing");
@@ -679,7 +825,9 @@
     }
     if (e.key === "ArrowRight") next();
     else if (e.key === "ArrowLeft") back();
-    else if (e.key.toLowerCase() === "r") runFlows();
+    else if (e.key.toLowerCase() === "r") animateStep();
+    else if (e.key.toLowerCase() === "v") toggleVoice();
+    else if (e.key === " " && !e.target.closest("button, a")) { e.preventDefault(); togglePlay(); }
   });
 
   // ---------- khởi động: đọc #/bai/buoc hoặc #/kiem-tra/bai trên địa chỉ ----------

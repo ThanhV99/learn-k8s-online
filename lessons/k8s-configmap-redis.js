@@ -14,6 +14,7 @@ htbLesson("k8s-configmap-redis", {
     {
       title: "ConfigMap: cấu hình nằm ngoài image",
       text: "Cùng một image Redis, môi trường khác cần cấu hình khác. ConfigMap lưu cấu hình dạng khoá/giá trị trong cụm. Ở đây khoá redis-config chứa nội dung file redis.conf, lúc đầu để rỗng.",
+      say: "Hôm nay chúng ta tìm hiểu cách tách cấu hình ra khỏi image, qua ví dụ Redis. Cùng một image, nhưng môi trường thử nghiệm và môi trường thật cần cấu hình khác nhau. ConfigMap lưu cấu hình dạng khoá và giá trị ngay trong cụm. Các bạn thấy gói tin màu cam đi từ kubectl tới Control plane, rồi lưu vào ConfigMap. Lúc đầu, khoá redis-config để rỗng.",
       focus: ["dev", "cp", "cm"], dim: ["vol", "pod"],
       cmd: ["kubectl apply -f example-redis-config.yaml", "# data:", "#   redis-config: \"\""],
       flows: [["dev", "cp", "req", "apply ConfigMap"], ["cp", "cm", "req", "lưu"]],
@@ -22,6 +23,7 @@ htbLesson("k8s-configmap-redis", {
     {
       title: "Gắn ConfigMap vào Pod thành file",
       text: "Pod redis khai báo volume config lấy từ ConfigMap: khoá redis-config thành file redis.conf trong thư mục /redis-master. Container chạy redis-server /redis-master/redis.conf.",
+      say: "Làm sao Redis đọc được ConfigMap? Pod redis khai báo một volume lấy từ ConfigMap, biến khoá redis-config thành file redis.conf. Các bạn nhìn gói tin màu cam từ ConfigMap sang Volume config, rồi gói tin xanh lá từ volume vào Pod redis. Container khởi động Redis với đúng file cấu hình đó.",
       focus: ["cp", "cm", "vol", "pod"], dim: ["dev"],
       cmd: ["kubectl apply -f https://raw.githubusercontent.com/kubernetes/website/main/content/en/examples/pods/config/redis-pod.yaml"],
       flows: [["cp", "pod", "req", "tạo Pod"], ["cm", "vol", "req", "→ redis.conf"], ["vol", "pod", "res", "đọc lúc khởi động"]],
@@ -29,6 +31,7 @@ htbLesson("k8s-configmap-redis", {
     {
       title: "Xem cấu hình đang chạy",
       text: "Vào redis-cli trong Pod. File cấu hình rỗng nên Redis dùng mặc định: không giới hạn bộ nhớ, đầy thì báo lỗi chứ không xoá gì.",
+      say: "Giờ ta vào redis-cli trong Pod để hỏi cấu hình. Các bạn thấy gói tin màu cam từ kubectl tới Pod redis, và câu trả lời màu xanh lá quay về. Vì file cấu hình rỗng, Redis dùng mặc định: maxmemory bằng không, nghĩa là không giới hạn bộ nhớ, và chính sách noeviction, nghĩa là khi đầy thì báo lỗi chứ không xoá gì.",
       focus: ["dev", "pod"], dim: ["cm", "vol", "cp"],
       cmd: ["kubectl exec -it pod/redis -- redis-cli", "CONFIG GET maxmemory", "> 0", "CONFIG GET maxmemory-policy", "> noeviction"],
       flows: [["dev", "pod", "req", "CONFIG GET"], ["pod", "dev", "res", "0 · noeviction"]],
@@ -37,6 +40,7 @@ htbLesson("k8s-configmap-redis", {
     {
       title: "Sửa ConfigMap",
       text: "Đặt giới hạn 2 MB và khi đầy thì xoá khoá ít dùng nhất (allkeys-lru), rồi apply lại ConfigMap.",
+      say: "Ta muốn Redis hoạt động như một cache. Vì vậy, đặt giới hạn hai MB, và khi đầy thì xoá khoá ít dùng nhất, gọi là allkeys-lru. Sửa xong, ta apply lại ConfigMap. Các bạn thấy gói tin màu cam đi từ kubectl tới Control plane, rồi cập nhật ConfigMap, lúc này được đánh dấu là mới.",
       focus: ["dev", "cp", "cm"], dim: ["vol", "pod"],
       cmd: ["# redis-config: |", "#   maxmemory 2mb", "#   maxmemory-policy allkeys-lru", "kubectl apply -f example-redis-config.yaml"],
       flows: [["dev", "cp", "req", "apply"], ["cp", "cm", "req", "cập nhật"]],
@@ -46,6 +50,7 @@ htbLesson("k8s-configmap-redis", {
     {
       title: "Pod chưa thấy thay đổi",
       text: "Hỏi lại Redis: vẫn là 0 và noeviction. Redis chỉ đọc file cấu hình một lần lúc khởi động.",
+      say: "Hỏi lại Redis, các bạn thấy gói tin màu đỏ dừng giữa đường: kết quả vẫn là không và noeviction. Vì sao vậy? Vì Redis chỉ đọc file cấu hình một lần, lúc khởi động. Đây là điều rất nhiều app cũng làm. Nên các bạn nhớ: đổi ConfigMap xong, thường phải khởi động lại Pod thì thay đổi mới có tác dụng.",
       focus: ["dev", "pod"], dim: ["cp", "vol"],
       cmd: ["kubectl exec -it pod/redis -- redis-cli CONFIG GET maxmemory", "> 0"],
       flows: [["dev", "pod", "req", "CONFIG GET"], ["pod", "dev", "fail", "vẫn 0"]],
@@ -54,6 +59,7 @@ htbLesson("k8s-configmap-redis", {
     {
       title: "Tạo lại Pod",
       text: "Xoá Pod rồi tạo lại. Redis khởi động, đọc redis.conf mới từ ConfigMap.",
+      say: "Vậy ta xoá Pod rồi tạo lại. Các bạn thấy gói tin màu đỏ xoá Pod cũ, rồi gói tin màu cam tạo Pod mới. ConfigMap đưa redis.conf mới vào volume, và Pod đọc nó khi khởi động. Hỏi lại Redis, giờ maxmemory đã là hai MB, và chính sách là allkeys-lru.",
       focus: ["cp", "cm", "vol", "pod"], dim: ["dev"],
       cmd: ["kubectl delete pod redis", "kubectl apply -f …/redis-pod.yaml", "kubectl exec -it pod/redis -- redis-cli CONFIG GET maxmemory", "> 2097152", "kubectl exec -it pod/redis -- redis-cli CONFIG GET maxmemory-policy", "> allkeys-lru"],
       flows: [["cp", "pod", "fail", "xoá"], ["cp", "pod", "req", "tạo lại"], ["cm", "vol", "req", "redis.conf mới"], ["vol", "pod", "res", "đọc"]],
@@ -63,6 +69,7 @@ htbLesson("k8s-configmap-redis", {
     {
       title: "Dọn dẹp",
       text: "Xoá Pod và ConfigMap.",
+      say: "Cuối cùng, ta xoá Pod và ConfigMap bằng một lệnh kubectl delete. Các bạn thấy gói tin màu cam đi từ kubectl tới Control plane. Tóm lại cả bài: ConfigMap giữ cấu hình ngoài image, gắn vào Pod thành file qua volume. Nhưng app thường chỉ đọc cấu hình lúc khởi động, nên sửa ConfigMap xong phải khởi động lại Pod.",
       focus: ["dev", "cp"], down: ["pod"], dim: ["cm", "vol"],
       cmd: ["kubectl delete pod/redis configmap/example-redis-config"],
       flows: [["dev", "cp", "req", "delete"]],

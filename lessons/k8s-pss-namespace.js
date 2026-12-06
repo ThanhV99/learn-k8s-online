@@ -13,12 +13,14 @@ htbLesson("k8s-pss-namespace", {
     {
       title: "Nhãn trên namespace quyết định",
       text: "Pod Security Admission (ổn định từ 1.25) đọc nhãn pod-security.kubernetes.io/<chế độ>=<mức> trên namespace. Namespace không có nhãn thì không bị giới hạn gì thêm.",
+      say: "Bài này cho các bạn thấy cách áp Pod Security Standards cho từng namespace chỉ bằng nhãn. Bộ kiểm tra tên là Pod Security Admission, ổn định từ phiên bản 1.25, nằm ngay trong API server. Nó đọc nhãn trên namespace để biết chế độ nào và mức nào cần áp. Điều quan trọng cần nhớ: namespace không có nhãn thì không bị giới hạn gì thêm.",
       focus: ["api", "nsx", "nsd"], dim: ["dev"],
       stats: { ex: "—", df: "không giới hạn" },
     },
     {
       title: "Tạo cụm và namespace",
       text: "Dựng cụm kind rồi tạo namespace example.",
+      say: "Trước hết ta dựng một cụm kind để thực hành, rồi tạo namespace tên example. Các bạn nhìn gói tin màu cam đi từ kubectl sang API server, rồi API server tạo namespace example. Lúc này namespace còn trống trơn, chưa có nhãn nào, nên cũng chưa có chính sách nào được áp.",
       focus: ["dev", "api", "nsx"], dim: ["nsd"],
       cmd: ["kind create cluster --name psa-ns-level", "kubectl cluster-info --context kind-psa-ns-level", "kubectl create ns example"],
       flows: [["dev", "api", "req", "create ns"], ["api", "nsx", "req", "tạo"]],
@@ -26,6 +28,7 @@ htbLesson("k8s-pss-namespace", {
     {
       title: "Bắt đầu bằng cảnh báo",
       text: "Gắn warn=baseline trước: chưa chặn ai, chỉ cảnh báo, để xem Pod hiện có có vi phạm gì không.",
+      say: "Đừng vội chặn ngay. Cách an toàn là gắn nhãn warn ở mức baseline trước. Gói tin màu cam mang lệnh gắn nhãn đi từ kubectl qua API server tới namespace example. Ở chế độ warn, không ai bị chặn cả, ta chỉ nhận cảnh báo. Nhờ vậy các bạn biết Pod hiện có vi phạm gì mà không làm gãy ứng dụng nào.",
       focus: ["dev", "api", "nsx"], dim: ["nsd"],
       cmd: ["kubectl label --overwrite ns example \\", "  pod-security.kubernetes.io/warn=baseline \\", "  pod-security.kubernetes.io/warn-version=latest"],
       flows: [["dev", "api", "req", "label warn"], ["api", "nsx", "req", "+ nhãn"]],
@@ -34,6 +37,7 @@ htbLesson("k8s-pss-namespace", {
     {
       title: "Siết lại",
       text: "Chặn thật ở mức baseline, đồng thời cảnh báo và ghi audit theo mức restricted để biết còn bao xa mới đạt mức chặt nhất.",
+      say: "Khi đã yên tâm, ta siết lại. Nhãn enforce ở mức baseline sẽ chặn thật những Pod vi phạm. Đồng thời ta gắn warn và audit ở mức restricted, mức chặt nhất. Cách kết hợp này rất hay: hôm nay chặn theo baseline, nhưng vẫn thấy rõ còn bao xa nữa mới đạt restricted. Gói tin màu cam lại mang các nhãn mới tới namespace example.",
       focus: ["dev", "api", "nsx"], dim: ["nsd"],
       cmd: ["kubectl label --overwrite ns example \\", "  pod-security.kubernetes.io/enforce=baseline \\", "  pod-security.kubernetes.io/enforce-version=latest \\", "  pod-security.kubernetes.io/warn=restricted \\", "  pod-security.kubernetes.io/warn-version=latest \\", "  pod-security.kubernetes.io/audit=restricted \\", "  pod-security.kubernetes.io/audit-version=latest"],
       flows: [["dev", "api", "req", "label enforce"], ["api", "nsx", "req", "+ nhãn"]],
@@ -43,6 +47,7 @@ htbLesson("k8s-pss-namespace", {
     {
       title: "Tạo Pod trong example",
       text: "Pod nginx đạt baseline nên được tạo, nhưng in cảnh báo vì chưa đạt restricted.",
+      say: "Giờ thử tạo một Pod nginx trong namespace example. Gói tin màu cam đi từ kubectl tới API server, và API server cho tạo vì Pod đạt mức baseline. Nhưng các bạn để ý gói tin màu xanh quay về kubectl kèm một cảnh báo. Đó là vì Pod này chưa đạt mức restricted. Pod vẫn chạy, chỉ là ta được nhắc trước.",
       focus: ["dev", "api", "nsx"], dim: ["nsd"],
       cmd: ["kubectl apply -n example -f https://k8s.io/examples/security/example-baseline-pod.yaml", "> Warning: would violate PodSecurity \"restricted:latest\": …", "> pod/nginx created"],
       flows: [["dev", "api", "req", "tạo nginx"], ["api", "nsx", "req", "cho tạo"], ["api", "dev", "res", "⚠ restricted"]],
@@ -50,6 +55,7 @@ htbLesson("k8s-pss-namespace", {
     {
       title: "Cùng Pod đó trong default",
       text: "Namespace default không có nhãn: Pod được tạo, không một dòng cảnh báo. Chính sách chỉ nằm ở namespace được gắn nhãn.",
+      say: "Bây giờ tạo đúng Pod đó, nhưng trong namespace default. Gói tin màu cam đi tới API server rồi sang default, và gói tin màu xanh quay về chỉ báo OK, không một dòng cảnh báo. Vì sao vậy? Vì default không có nhãn nào. Chính sách chỉ nằm ở namespace được gắn nhãn, không lan sang chỗ khác.",
       focus: ["dev", "api", "nsd"], dim: ["nsx"],
       cmd: ["kubectl apply -n default -f https://k8s.io/examples/security/example-baseline-pod.yaml", "> pod/nginx created"],
       flows: [["dev", "api", "req", "tạo nginx"], ["api", "nsd", "req", "cho tạo"], ["api", "dev", "res", "OK"]],
@@ -57,6 +63,7 @@ htbLesson("k8s-pss-namespace", {
     {
       title: "Dọn dẹp",
       text: "Xoá cụm kind.",
+      say: "Cuối cùng ta xoá cụm kind cho gọn. Tóm lại cả bài: Pod Security Admission đọc nhãn trên từng namespace. Nên bắt đầu bằng warn để quan sát, rồi mới enforce để chặn thật, kèm warn và audit ở mức cao hơn để biết đường đi tiếp. Và nhớ rằng namespace không gắn nhãn thì không được bảo vệ gì thêm.",
       focus: ["dev"], dim: ["api", "nsx", "nsd"],
       cmd: ["kind delete cluster --name psa-ns-level"],
     },

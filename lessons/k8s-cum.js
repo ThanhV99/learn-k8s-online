@@ -13,17 +13,20 @@ htbLesson("k8s-cum", {
     {
       title: "Nhiều máy làm việc như một",
       text: "Kubernetes gom nhiều máy thành một cụm (cluster). Bạn chỉ nói “chạy app này”, không cần chọn máy nào. Kubernetes tự xếp container lên các máy và giữ cho chúng chạy.",
+      say: "Đây là bài mở đầu của loạt bài Kubernetes, và chúng ta sẽ xem một cụm Kubernetes gồm những gì. Ý tưởng cốt lõi rất đơn giản: gom nhiều máy thành một cụm, gọi là cluster. Bạn chỉ cần nói chạy app này, không phải tự chọn máy nào. Kubernetes tự xếp container lên các máy, và giữ cho chúng luôn chạy.",
       focus: ["cp", "node1", "node2"], dim: ["dev"],
       stats: { node: "2", cp: "1", tt: "—" },
     },
     {
       title: "Control plane: bộ não của cụm",
       text: "Control plane điều phối mọi thứ: lập lịch app lên node, giữ cụm đúng trạng thái mong muốn, mở rộng và cập nhật phiên bản. Mọi yêu cầu đi vào qua Kubernetes API của nó.",
+      say: "Trung tâm của cụm là control plane, các bạn cứ coi nó là bộ não. Nó quyết định app chạy trên node nào, giữ cho cụm luôn đúng trạng thái bạn mong muốn, lo việc mở rộng và cập nhật phiên bản. Mọi yêu cầu, dù từ bạn hay từ các máy trong cụm, đều đi vào qua một cửa duy nhất là Kubernetes API.",
       focus: ["cp"], dim: ["dev"],
     },
     {
       title: "Node và kubelet",
       text: "Node là một máy (ảo hoặc thật) chạy ứng dụng. Mỗi node có kubelet, một tác tử thường xuyên báo cáo với control plane và nhận việc từ nó.",
+      say: "Bên dưới bộ não là các node. Node là một máy, ảo hay thật đều được, dùng để chạy ứng dụng. Trên mỗi node có một tác tử tên là kubelet. Các bạn nhìn các vòng tròn viền xanh dương đi từ Node 1 và Node 2 lên Control plane: đó là kubelet báo cáo rằng node đã sẵn sàng. Kubelet vừa báo cáo, vừa nhận việc từ control plane.",
       focus: ["cp", "node1", "node2"], dim: ["dev"],
       flows: [[["node1", "cp", "hs", "kubelet: Ready"], ["node2", "cp", "hs", "kubelet: Ready"]]],
       stats: { tt: "Ready" },
@@ -31,6 +34,7 @@ htbLesson("k8s-cum", {
     {
       title: "Container runtime làm phần chạy",
       text: "Khi control plane giao việc, kubelet nhờ container runtime trên node (vd containerd, CRI-O) kéo image và chạy container.",
+      say: "Kubelet không tự chạy container. Các bạn thấy gói tin màu cam đi từ Control plane xuống Node 1, giao việc chạy container. Kubelet nhờ container runtime trên node, ví dụ containerd, kéo image về và chạy. Xong, câu trả lời màu xanh báo lại là đang chạy. Trong cụm thật, control plane thường nằm trên máy riêng, tách khỏi các node chạy app.",
       focus: ["cp", "node1"], dim: ["dev", "node2"],
       flows: [["cp", "node1", "req", "chạy container"], ["node1", "cp", "res", "đang chạy"]],
       note: "Trong cụm thật, control plane thường nằm trên máy riêng, tách khỏi các node chạy app.",
@@ -38,6 +42,7 @@ htbLesson("k8s-cum", {
     {
       title: "Dựng cụm trên máy bằng minikube",
       text: "minikube tạo một máy ảo trên máy bạn và dựng cụm chỉ có 1 node, đủ để học. Cả control plane và node nằm chung trong máy ảo đó.",
+      say: "Để thực hành, ta không cần cả dàn máy. Lệnh minikube start tạo một máy ảo ngay trên máy bạn, và dựng một cụm chỉ có một node. Cả control plane lẫn node nằm chung trong máy ảo đó, đủ để học. Các bạn thấy yêu cầu màu cam đi từ Bạn tới Control plane, node báo sẵn sàng, rồi câu trả lời màu xanh báo đã xong.",
       focus: ["dev", "cp", "node1"], dim: ["node2"],
       cmd: ["minikube start", "> Done! kubectl is now configured to use \"minikube\" cluster"],
       flows: [["dev", "cp", "req", "minikube start"], ["node1", "cp", "hs", "Ready"], ["cp", "dev", "res", "Done!"]],
@@ -46,6 +51,7 @@ htbLesson("k8s-cum", {
     {
       title: "Kiểm tra cụm",
       text: "minikube status cho biết máy ảo, kubelet và API server đều đang chạy.",
+      say: "Dựng xong, ta kiểm tra lại bằng lệnh minikube status. Các bạn nhìn gói tin màu cam hỏi Control plane, và câu trả lời màu xanh quay về. Kết quả cho thấy ba thứ đều đang chạy: máy ảo, kubelet, và API server. Nếu một trong ba báo lỗi, các bước sau sẽ không làm được, nên luôn kiểm tra trước.",
       focus: ["dev", "cp"], dim: ["node2"],
       cmd: ["minikube status", "> host: Running", "> kubelet: Running", "> apiserver: Running"],
       flows: [["dev", "cp", "req", "status"], ["cp", "dev", "res", "Running"]],
@@ -53,6 +59,7 @@ htbLesson("k8s-cum", {
     {
       title: "Nói chuyện với cụm bằng kubectl",
       text: "Từ đây bạn dùng kubectl, công cụ dòng lệnh gọi Kubernetes API. Cú pháp chung là kubectl <hành động> <tài nguyên>, vd get nodes.",
+      say: "Tóm lại, một cụm gồm control plane làm bộ não, và các node có kubelet cùng container runtime để chạy app. Từ đây, bạn nói chuyện với cụm bằng kubectl, công cụ dòng lệnh gọi Kubernetes API. Cú pháp chung là kubectl, hành động, rồi tài nguyên, ví dụ lệnh kubectl get nodes. Lưu ý: các lệnh trong loạt bài dùng cú pháp kiểu Linux, nên trên Windows hãy chạy trong WSL hoặc Git Bash.",
       focus: ["dev", "cp", "node1"], dim: ["node2"],
       cmd: ["kubectl get nodes", "> NAME       STATUS   ROLES           AGE", "> minikube   Ready    control-plane   1m"],
       flows: [["dev", "cp", "req", "get nodes"], ["cp", "dev", "res", "minikube Ready"]],

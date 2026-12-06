@@ -14,12 +14,14 @@ htbLesson("k8s-guestbook", {
     {
       title: "Ba tầng",
       text: "Người dùng chỉ thấy frontend. Lời nhắn ghi vào Redis leader, được sao chép sang các follower; đọc thì hỏi follower để leader đỡ tải. Mỗi tầng là một Deployment kèm một Service.",
+      say: "Trong bài này, chúng ta dựng một app sổ lưu bút gồm ba tầng. Người dùng chỉ thấy frontend. Lời nhắn được ghi vào redis-leader, rồi sao chép sang các redis-follower. Khi đọc, frontend hỏi follower để leader đỡ tải. Mỗi tầng gồm một Deployment chạy Pod, kèm một Service để các tầng tìm thấy nhau.",
       focus: ["fe", "leader", "follower"], dim: ["dev", "user"],
       stats: { fe: "—", leader: "—", follower: "—" },
     },
     {
       title: "Dựng Redis leader",
       text: "Deployment redis-leader 1 bản, cổng 6379, cùng Service redis-leader chọn Pod có nhãn app=redis, role=leader, tier=backend.",
+      say: "Ta dựng tầng dưới cùng trước: Redis leader. Các bạn thấy gói tin màu cam đi từ kubectl tới redis-leader. Deployment chạy một bản ở cổng 6379. Service redis-leader chọn Pod theo ba nhãn: app là redis, role là leader, tier là backend. Nhãn chính là cách Service biết Pod nào thuộc về mình.",
       focus: ["dev", "leader"], dim: ["user", "fe", "follower"],
       cmd: ["kubectl apply -f https://k8s.io/examples/application/guestbook/redis-leader-deployment.yaml", "kubectl apply -f https://k8s.io/examples/application/guestbook/redis-leader-service.yaml"],
       flows: [["dev", "leader", "req", "apply"]],
@@ -29,6 +31,7 @@ htbLesson("k8s-guestbook", {
     {
       title: "Thêm 2 Redis follower",
       text: "Deployment redis-follower 2 bản và Service redis-follower (chọn role=follower). Follower kết nối tới leader để sao chép dữ liệu.",
+      say: "Tiếp theo là hai bản redis-follower, kèm Service chọn Pod có nhãn role là follower. Các bạn nhìn vòng tròn viền xanh dương: follower kết nối tới leader để xin sao chép. Rồi dữ liệu màu xanh lá đi từ leader về follower. Từ giờ, mọi thứ ghi vào leader sẽ được sao chép sang follower.",
       focus: ["leader", "follower"], dim: ["user", "fe"],
       cmd: ["kubectl apply -f https://k8s.io/examples/application/guestbook/redis-follower-deployment.yaml", "kubectl apply -f https://k8s.io/examples/application/guestbook/redis-follower-service.yaml"],
       flows: [["follower", "leader", "hs", "sao chép"], ["leader", "follower", "res", "dữ liệu"]],
@@ -38,6 +41,7 @@ htbLesson("k8s-guestbook", {
     {
       title: "Dựng frontend",
       text: "Deployment frontend 3 bản (PHP, cổng 80) với GET_HOSTS_FROM=dns: frontend tìm Redis qua tên Service redis-leader và redis-follower nhờ DNS của cụm.",
+      say: "Giờ đến frontend: ba bản viết bằng PHP, chạy ở cổng 80. Các bạn thấy gói tin màu cam từ kubectl tới frontend. Frontend tìm Redis qua tên Service redis-leader và redis-follower, nhờ DNS của cụm, không cần biết IP. Cả ba Service đều là ClusterIP, kiểu mặc định, chỉ gọi được trong cụm. Và nhãn quyết định Service nào trỏ tới Pod nào.",
       focus: ["dev", "fe"], dim: ["user"],
       cmd: ["kubectl apply -f https://k8s.io/examples/application/guestbook/frontend-deployment.yaml", "kubectl apply -f https://k8s.io/examples/application/guestbook/frontend-service.yaml", "kubectl get services", "> frontend         ClusterIP   10.97.28.230    80/TCP", "> redis-follower   ClusterIP   10.110.162.42   6379/TCP", "> redis-leader     ClusterIP   10.103.78.24    6379/TCP"],
       flows: [["dev", "fe", "req", "apply"]],
@@ -48,6 +52,7 @@ htbLesson("k8s-guestbook", {
     {
       title: "Mở trang và đọc lời nhắn",
       text: "port-forward nối cổng 8080 trên máy bạn vào Service frontend. Frontend đọc danh sách lời nhắn từ follower.",
+      say: "Để mở trang trên máy mình, ta dùng lệnh kubectl port-forward, nối cổng 8080 trên máy bạn vào Service frontend. Các bạn nhìn gói tin màu cam từ Trình duyệt tới frontend, rồi frontend đọc từ redis-follower. Danh sách lời nhắn màu xanh lá quay về frontend, rồi thành trang hiện trên trình duyệt.",
       focus: ["user", "fe", "follower"], dim: ["dev", "leader"],
       cmd: ["kubectl port-forward svc/frontend 8080:80", "> Forwarding from 127.0.0.1:8080 -> 80"],
       flows: [["user", "fe", "req", "GET /"], ["fe", "follower", "req", "đọc"], ["follower", "fe", "res", "lời nhắn"], ["fe", "user", "res", "trang"]],
@@ -55,6 +60,7 @@ htbLesson("k8s-guestbook", {
     {
       title: "Gửi một lời nhắn",
       text: "Lời nhắn mới đi tới leader để ghi, rồi leader sao chép sang follower; lần đọc sau sẽ thấy nó.",
+      say: "Còn khi gửi lời nhắn, đường đi khác hẳn. Các bạn thấy gói tin màu cam từ Trình duyệt tới frontend, rồi tới redis-leader để ghi. Vòng tròn viền xanh dương là leader sao chép sang follower, nên lần đọc sau sẽ thấy lời nhắn mới. Trên cloud, các bạn có thể bật kiểu LoadBalancer cho Service frontend để có IP ngoài, thay cho port-forward.",
       focus: ["user", "fe", "leader", "follower"], dim: ["dev"],
       flows: [["user", "fe", "req", "Gửi"], ["fe", "leader", "req", "ghi"], ["leader", "follower", "hs", "sao chép"], ["fe", "user", "res", "đã lưu"]],
       note: "Trên cloud có thể bỏ comment type: LoadBalancer trong frontend-service.yaml để có IP ngoài thay cho port-forward.",
@@ -62,6 +68,7 @@ htbLesson("k8s-guestbook", {
     {
       title: "Scale frontend",
       text: "Frontend không giữ dữ liệu nên tăng giảm số bản thoải mái: lên 5 lúc đông, về 2 lúc vắng.",
+      say: "Vì sao frontend dễ scale? Vì nó không giữ dữ liệu, mọi dữ liệu nằm ở Redis. Nên ta tăng giảm số bản thoải mái. Các bạn thấy hai gói tin màu cam từ kubectl tới frontend: lên năm bản lúc đông khách, rồi về hai bản lúc vắng.",
       focus: ["dev", "fe"], dim: ["user"],
       cmd: ["kubectl scale deployment frontend --replicas=5", "kubectl scale deployment frontend --replicas=2"],
       flows: [["dev", "fe", "req", "--replicas=5"], ["dev", "fe", "req", "--replicas=2"]],
@@ -71,6 +78,7 @@ htbLesson("k8s-guestbook", {
     {
       title: "Dọn dẹp",
       text: "Xoá theo nhãn cho nhanh: mọi thứ có app=redis, rồi tới frontend.",
+      say: "Cuối cùng, ta dọn dẹp theo nhãn cho nhanh: xoá mọi Deployment và Service có nhãn app là redis, rồi xoá frontend. Tóm lại cả bài: một app nhiều tầng là nhiều cặp Deployment và Service. Các tầng tìm nhau qua DNS, Service chọn Pod bằng nhãn, ghi vào leader, đọc từ follower, và tầng không giữ dữ liệu thì scale thoải mái.",
       focus: ["dev"], down: ["fe", "leader", "follower"], dim: ["user"],
       cmd: ["kubectl delete deployment -l app=redis", "kubectl delete service -l app=redis", "kubectl delete deployment frontend", "kubectl delete service frontend", "kubectl get pods", "> No resources found in default namespace."],
       stats: { fe: "0", leader: "0", follower: "0" },

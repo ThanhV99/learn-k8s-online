@@ -15,6 +15,7 @@ htbLesson("k8s-ket-noi-service", {
     {
       title: "Mỗi Pod một IP thật",
       text: "Deployment my-nginx chạy 2 Pod nginx, nhãn run=my-nginx. Mỗi Pod có IP riêng trong cụm, gọi thẳng được từ Pod khác mà không qua NAT. Nhưng Pod chết là IP mất, Pod mới có IP khác.",
+      say: "Trong bài này, ta học cách kết nối ứng dụng bằng Service, rồi thêm HTTPS và mở ra ngoài cụm. Bắt đầu với Deployment my-nginx chạy hai Pod nginx. Mỗi Pod có một IP riêng trong cụm, Pod khác gọi thẳng được mà không cần NAT. Nhưng có một vấn đề: Pod chết là IP mất, Pod mới lại có IP khác. Vậy làm sao gọi cho ổn định?",
       focus: ["p1", "p2"], dim: ["client", "dns", "svc", "secret"],
       cmd: ["kubectl apply -f ./run-my-nginx.yaml", "kubectl get pods -l run=my-nginx -o wide", "> my-nginx-…   Running   10.244.3.4", "> my-nginx-…   Running   10.244.2.5"],
       stats: { pods: "2", vip: "—", ep: "—", proto: "HTTP" },
@@ -22,6 +23,7 @@ htbLesson("k8s-ket-noi-service", {
     {
       title: "Service: một địa chỉ cho cả nhóm",
       text: "expose tạo Service my-nginx với IP ảo cố định, chọn Pod theo nhãn run=my-nginx. Gọi IP này là tới một trong các Pod.",
+      say: "Câu trả lời là Service. Lệnh kubectl expose tạo Service my-nginx với một IP ảo cố định. Các bạn thấy hai vòng tròn xanh dương đi từ my-nginx sang hai Pod, đó là Service chọn Pod theo nhãn run bằng my-nginx. Từ giờ, gọi vào IP của Service là tới một trong các Pod phía sau, dù Pod có thay đổi.",
       focus: ["svc", "p1", "p2"], dim: ["client", "dns", "secret"],
       cmd: ["kubectl expose deployment/my-nginx", "kubectl describe svc my-nginx", "> IP:         10.0.162.149", "> Port:       80/TCP", "> Endpoints:  10.244.2.5:80,10.244.3.4:80"],
       flows: [[["svc", "p1", "hs", "run=my-nginx?"], ["svc", "p2", "hs", "run=my-nginx?"]]],
@@ -30,18 +32,21 @@ htbLesson("k8s-ket-noi-service", {
     {
       title: "EndpointSlice theo dõi Pod",
       text: "Danh sách Pod phía sau Service nằm trong các EndpointSlice và được cập nhật liên tục: Pod mới Ready thì vào, Pod chết thì ra.",
+      say: "Vậy Service biết những Pod nào đứng phía sau bằng cách nào? Danh sách đó nằm trong các EndpointSlice, và được cập nhật liên tục. Pod mới vừa Ready thì được thêm vào, Pod chết thì bị gỡ ra. Nhờ vậy, Service luôn chỉ gửi traffic tới những Pod đang thật sự sẵn sàng.",
       focus: ["svc"], dim: ["client", "dns", "secret"],
       cmd: ["kubectl get endpointslices -l kubernetes.io/service-name=my-nginx", "> my-nginx-7vzhx   IPv4   80   10.244.2.5,10.244.3.4"],
     },
     {
       title: "Tìm Service bằng biến môi trường",
       text: "Khi Pod khởi động, kubelet thêm biến môi trường cho các Service đang có, vd MY_NGINX_SERVICE_HOST. Pod tạo trước Service thì không có, nên phải scale về 0 rồi lên lại để thấy.",
+      say: "Pod tìm Service bằng cách nào? Cách thứ nhất là biến môi trường. Khi Pod khởi động, kubelet thêm các biến cho những Service đang có, ví dụ MY_NGINX_SERVICE_HOST. Nhưng Pod tạo trước Service thì không có các biến này. Vì vậy ta phải scale về không rồi lên lại mới thấy. Đây chính là điểm yếu của cách làm này.",
       focus: ["p1", "p2"], dim: ["client", "dns", "secret"],
       cmd: ["kubectl scale deployment my-nginx --replicas=0; kubectl scale deployment my-nginx --replicas=2", "kubectl exec my-nginx-… -- printenv | grep SERVICE", "> MY_NGINX_SERVICE_HOST=10.0.162.149", "> MY_NGINX_SERVICE_PORT=80"],
     },
     {
       title: "Tìm Service bằng DNS",
       text: "Cách được khuyên dùng: hỏi DNS của cụm. Tên my-nginx trả về IP của Service, không phụ thuộc thứ tự tạo Pod.",
+      say: "Cách được khuyên dùng là hỏi DNS của cụm. Các bạn nhìn gói tin màu cam đi từ Pod curl sang CoreDNS hỏi tên my-nginx, và câu trả lời màu xanh mang về IP của Service. Sau đó yêu cầu đi tới my-nginx, được chuyển sang nginx 2, rồi 200 OK quay về. Cách này không phụ thuộc thứ tự tạo Pod.",
       focus: ["client", "dns", "svc", "p2"], dim: ["secret", "p1"],
       cmd: ["kubectl run curl --image=busybox:1.28 -i --tty --rm", "nslookup my-nginx", "> Address 1: 10.0.162.149"],
       flows: [["client", "dns", "req", "my-nginx?"], ["dns", "client", "res", "10.0.162.149"], ["client", "svc", "req", "GET /"], ["svc", "p2", "req", "GET /"], ["p2", "client", "res", "200 OK"]],
@@ -49,6 +54,7 @@ htbLesson("k8s-ket-noi-service", {
     {
       title: "Thêm HTTPS",
       text: "Tạo khoá và chứng chỉ, cất vào Secret kiểu TLS; cấu hình nginx cất vào ConfigMap. Bản nginx mới gắn Secret vào /etc/nginx/ssl và nghe cả cổng 80 lẫn 443.",
+      say: "Giờ ta thêm HTTPS. Đầu tiên tạo khoá và chứng chỉ, cất vào một Secret kiểu TLS tên nginxsecret. Cấu hình nginx thì cất vào ConfigMap. Các bạn thấy hai gói tin màu cam chạy cùng lúc từ nginxsecret sang hai Pod, nghĩa là Secret được gắn vào thư mục ssl của nginx. Bản nginx mới nghe cả cổng 80 lẫn 443.",
       focus: ["secret", "p1", "p2"], dim: ["client", "dns"],
       cmd: ["make keys KEY=/tmp/nginx.key CERT=/tmp/nginx.crt", "kubectl create secret tls nginxsecret --key /tmp/nginx.key --cert /tmp/nginx.crt", "kubectl create configmap nginxconfigmap --from-file=default.conf", "kubectl delete deployments,svc my-nginx; kubectl create -f ./nginx-secure-app.yaml"],
       flows: [[["secret", "p1", "req", "/etc/nginx/ssl"], ["secret", "p2", "req", "/etc/nginx/ssl"]]],
@@ -57,6 +63,7 @@ htbLesson("k8s-ket-noi-service", {
     {
       title: "Gọi HTTPS trong cụm",
       text: "Pod curl gắn cùng Secret để có chứng chỉ, rồi gọi https://my-nginx và kiểm tra chứng chỉ của server.",
+      say: "Pod curl cũng gắn cùng Secret để có chứng chỉ, nhờ đó kiểm tra được server có đúng là thật không. Các bạn theo dõi gói tin màu cam đi từ Pod curl tới my-nginx, sang nginx 1 ở cổng 443. Rồi phản hồi màu xanh đã qua TLS quay lại, mang theo trang chào mừng của nginx.",
       focus: ["client", "svc", "p1"], dim: ["dns", "p2"],
       cmd: ["kubectl exec curl-deployment-… -- curl https://my-nginx --cacert /etc/nginx/ssl/tls.crt", "> <title>Welcome to nginx!</title>"],
       flows: [["client", "svc", "req", "https://my-nginx"], ["svc", "p1", "req", ":443"], ["p1", "svc", "res", "TLS · 200"], ["svc", "client", "res", "Welcome!"]],
@@ -64,6 +71,7 @@ htbLesson("k8s-ket-noi-service", {
     {
       title: "Mở ra ngoài cụm",
       text: "File nginx-secure-app.yaml đặt Service kiểu NodePort (vd cổng 31704 cho http, 32453 cho https), gọi được bằng IP node. Trên cloud, đổi type thành LoadBalancer bằng kubectl edit svc để có IP công khai.",
+      say: "Cuối cùng là mở ra ngoài cụm. Service kiểu NodePort mở một cổng trên mọi node, gọi được bằng IP của node. Trên cloud, đổi type thành LoadBalancer bằng lệnh kubectl edit svc để có IP công khai. Tóm lại cả bài: Service cho một địa chỉ ổn định, EndpointSlice theo dõi Pod, DNS là cách tìm Service tốt nhất, Secret mang HTTPS vào, và NodePort hay LoadBalancer đưa ứng dụng ra ngoài.",
       focus: ["svc"], dim: ["client", "dns", "secret"],
       cmd: ["curl https://<IP-node>:32453 -k", "kubectl edit svc my-nginx", "# type: NodePort → LoadBalancer"],
       stats: { vip: "NodePort / LB" },

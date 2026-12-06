@@ -16,18 +16,21 @@ htbLesson("k8s-dra", {
     {
       title: "Vì sao cần DRA",
       text: "CPU, RAM là con số đếm được. GPU hay card mạng đặc biệt thì khác: có loại, có bộ nhớ, có thuộc tính. DRA cho Pod mô tả “tôi cần GPU có ít nhất 10Gi bộ nhớ”, và Kubernetes tìm thiết bị khớp.",
+      say: "Trong bài này, các bạn sẽ học cách cấp GPU cho Pod bằng DRA, viết tắt của Dynamic Resource Allocation. CPU và RAM chỉ là những con số đếm được. Nhưng GPU hay card mạng đặc biệt thì khác: có loại, có bộ nhớ, có thuộc tính riêng. DRA cho Pod mô tả nhu cầu, ví dụ tôi cần GPU có ít nhất 10 Gi bộ nhớ, và Kubernetes tự tìm thiết bị khớp.",
       focus: ["claim", "gpu"], dim: ["driver", "slice", "dc", "sched", "pod"],
       stats: { dev: "—", claim: "—", pod: "—" },
     },
     {
       title: "Cài driver mẫu",
       text: "Tạo namespace dra-tutorial, rồi cài lần lượt DeviceClass, ServiceAccount, ClusterRole, ClusterRoleBinding, PriorityClass (giá trị cao để Pod driver không bị đẩy ra) và DaemonSet driver chạy trên mỗi node, giả lập 9 GPU.",
+      say: "Trước hết ta cài một driver mẫu vào namespace riêng. Kèm theo là DeviceClass, ServiceAccount, các quyền cần thiết và một PriorityClass. PriorityClass có giá trị cao để Pod driver không bị đẩy ra khi node chật. Cuối cùng là một DaemonSet chạy driver trên mỗi node, giả lập 9 GPU để ta thực hành.",
       focus: ["driver"], dim: ["slice", "gpu", "dc", "claim", "sched", "pod"],
       cmd: ["kubectl create namespace dra-tutorial", "kubectl apply --server-side -f https://k8s.io/examples/dra/driver-install/deviceclass.yaml", "# … serviceaccount, clusterrole, clusterrolebinding, priorityclass", "kubectl apply --server-side -f https://k8s.io/examples/dra/driver-install/daemonset.yaml"],
     },
     {
       title: "Driver quảng bá thiết bị",
       text: "Mỗi Pod driver đăng các thiết bị của node mình vào một ResourceSlice: tên, thuộc tính, bộ nhớ. Scheduler đọc đây để biết node nào có gì.",
+      say: "Driver cài xong thì phải báo cho cụm biết node có gì. Các bạn nhìn gói tin màu cam đi từ DRA driver sang ResourceSlice. Mỗi Pod driver đăng các thiết bị của node mình vào đây: tên, thuộc tính, dung lượng bộ nhớ. Scheduler sẽ đọc ResourceSlice để biết node nào có thiết bị gì.",
       focus: ["driver", "slice"], dim: ["gpu", "dc", "claim", "sched", "pod"],
       cmd: ["kubectl get resourceslices", "> kind-worker-gpu.example.com-…    kind-worker    gpu.example.com", "> kind-worker2-gpu.example.com-…   kind-worker2   gpu.example.com"],
       flows: [["driver", "slice", "req", "đăng 9 GPU"]],
@@ -36,11 +39,13 @@ htbLesson("k8s-dra", {
     {
       title: "DeviceClass: nhóm thiết bị",
       text: "DeviceClass gpu.example.com chọn thiết bị bằng biểu thức CEL: device.driver == 'gpu.example.com'. Claim chỉ cần nói thuộc class nào.",
+      say: "DeviceClass giống như một nhóm thiết bị. Nó chọn thiết bị bằng một biểu thức CEL, ở đây là chọn mọi thiết bị do driver gpu chấm example chấm com cung cấp. Nhờ vậy, khi xin thiết bị, các bạn chỉ cần nói thuộc class nào, không phải lặp lại chi tiết về driver.",
       focus: ["dc"], dim: ["driver", "slice", "gpu", "claim", "sched", "pod"],
     },
     {
       title: "ResourceClaim: đơn xin thiết bị",
       text: "Claim some-gpu xin một thiết bị class gpu.example.com với điều kiện CEL: bộ nhớ từ 10Gi trở lên.",
+      say: "ResourceClaim là lá đơn xin thiết bị. Claim tên some-gpu xin một thiết bị thuộc class gpu, kèm điều kiện CEL: bộ nhớ phải từ 10 Gi trở lên. Gói tin màu cam từ DeviceClass sang ResourceClaim cho thấy claim dựa vào class đó. Lúc này claim vẫn đang chờ, vì chưa có Pod nào dùng nó.",
       focus: ["dc", "claim"], dim: ["driver", "slice", "gpu", "sched", "pod"],
       cmd: ["# deviceClassName: gpu.example.com", "# selectors:", "# - cel:", "#     expression: device.capacity['gpu.example.com'].memory.compareTo(quantity('10Gi')) >= 0"],
       flows: [["dc", "claim", "req", "class"]],
@@ -49,6 +54,7 @@ htbLesson("k8s-dra", {
     {
       title: "Pod dùng claim, scheduler cấp",
       text: "Pod pod0 trỏ tới claim some-gpu. Scheduler đối chiếu ResourceSlice, chọn gpu-0 trên kind-worker, đánh dấu claim đã cấp và giữ cho pod0, rồi đặt Pod lên đúng node đó.",
+      say: "Pod tên pod0 trỏ tới claim some-gpu. Gói tin màu cam đi từ ResourceClaim sang Scheduler, hỏi có GPU nào đủ 10 Gi không. Gói tin màu xanh từ ResourceSlice mang về danh sách GPU. Scheduler chọn gpu-0 trên kind-worker, đánh dấu claim đã cấp và giữ cho pod0, rồi gắn thiết bị vào Pod trên đúng node đó.",
       focus: ["claim", "sched", "slice", "gpu", "pod"], dim: ["driver", "dc"],
       cmd: ["kubectl apply --server-side -f resourceclaim.yaml -f pod.yaml", "kubectl get resourceclaims -n dra-tutorial", "> some-gpu   allocated,reserved"],
       flows: [["claim", "sched", "req", "≥10Gi?"], ["slice", "sched", "res", "danh sách GPU"], ["sched", "gpu", "req", "cấp gpu-0"], ["gpu", "pod", "req", "gắn vào"]],
@@ -57,6 +63,7 @@ htbLesson("k8s-dra", {
     {
       title: "Container thấy thiết bị",
       text: "Driver chuẩn bị thiết bị và báo cho container qua biến môi trường. Log của pod0 in ra GPU nó được cấp.",
+      say: "Vậy container làm sao biết mình được GPU nào? Driver chuẩn bị thiết bị rồi báo cho container qua biến môi trường. Các bạn nhìn gói tin màu xanh đi từ gpu-0 sang pod0, mang theo biến GPU_DEVICE_0. Đọc log của pod0, ta thấy đúng tên gpu-0 được in ra.",
       focus: ["pod", "gpu"], dim: ["driver", "slice", "dc", "claim", "sched"],
       cmd: ["kubectl logs pod0 -c ctr0 -n dra-tutorial | grep -E \"GPU_DEVICE_[0-9]+=\" | grep -v \"RESOURCE_CLAIM\"", "> declare -x GPU_DEVICE_0=\"gpu-0\""],
       flows: [["gpu", "pod", "res", "GPU_DEVICE_0"]],
@@ -64,6 +71,7 @@ htbLesson("k8s-dra", {
     {
       title: "Xoá Pod: thiết bị được trả",
       text: "Xoá pod0, driver dọn thiết bị (log UnprepareResourceClaims), claim quay về pending, gpu-0 sẵn sàng cho Pod khác.",
+      say: "Khi xoá pod0, gói tin màu đỏ cho thấy thiết bị bị thu hồi. Driver dọn dẹp thiết bị, claim quay về trạng thái chờ, và gpu-0 sẵn sàng cho Pod khác. Tóm lại cả bài: driver quảng bá thiết bị qua ResourceSlice, DeviceClass nhóm thiết bị, ResourceClaim mô tả nhu cầu, và scheduler ghép chúng lại với nhau.",
       focus: ["claim", "driver", "gpu"], down: ["pod"], dim: ["dc", "sched", "slice"],
       cmd: ["kubectl delete pod pod0 -n dra-tutorial", "kubectl get resourceclaims -n dra-tutorial", "> some-gpu   pending", "kubectl delete namespace dra-tutorial"],
       flows: [["gpu", "pod", "fail", "thu hồi"]],

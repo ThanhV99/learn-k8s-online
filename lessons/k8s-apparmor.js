@@ -15,6 +15,7 @@ htbLesson("k8s-apparmor", {
     {
       title: "AppArmor là gì",
       text: "AppArmor là module bảo mật của kernel Linux: mỗi chương trình chạy theo một profile liệt kê được phép đọc, ghi, mở mạng tới đâu. Kubernetes cho bạn chọn profile cho từng container. Trước hết kiểm tra node có bật AppArmor.",
+      say: "Trong bài này, chúng ta sẽ khoá chặt một container bằng AppArmor. AppArmor là module bảo mật của kernel Linux. Mỗi chương trình chạy theo một profile, liệt kê nó được đọc, ghi hay mở mạng tới đâu. Kubernetes cho phép chọn profile cho từng container. Nhưng trước hết, các bạn phải kiểm tra node đã bật AppArmor chưa, bằng cách đọc một file trong thư mục sys và thấy chữ Y.",
       focus: ["kubelet", "prof"], dim: ["dev", "api", "fs", "pod"],
       cmd: ["cat /sys/module/apparmor/parameters/enabled", "> Y"],
       stats: { profile: "—", state: "—", write: "—" },
@@ -22,6 +23,7 @@ htbLesson("k8s-apparmor", {
     {
       title: "Nạp profile lên mọi node",
       text: "Profile k8s-apparmor-example-deny-write chặn mọi thao tác ghi file. Profile phải có sẵn trên node trước khi Pod chạy; scheduler không biết node nào có profile nào, nên nạp lên tất cả node (hoặc gắn nhãn node và dùng nodeSelector).",
+      say: "Profile ta dùng tên là deny-write, nó chặn mọi thao tác ghi file. Các bạn nhìn gói tin màu cam đi từ Profile vào Node: đó là lúc nạp profile vào kernel. Điểm cần nhớ: profile phải có sẵn trên node trước khi Pod chạy. Scheduler không biết node nào có profile nào, nên hãy nạp lên tất cả node, hoặc gắn nhãn node rồi dùng nodeSelector.",
       focus: ["kubelet", "prof"], dim: ["dev", "api", "fs", "pod"],
       cmd: ["# trên từng node (qua SSH):", "sudo apparmor_parser -q <<EOF", "profile k8s-apparmor-example-deny-write flags=(attach_disconnected) {", "  file,", "  deny /** w,", "}", "EOF"],
       flows: [["prof", "kubelet", "req", "nạp vào kernel"]],
@@ -30,6 +32,7 @@ htbLesson("k8s-apparmor", {
     {
       title: "Gắn profile vào Pod",
       text: "Pod hello-apparmor khai báo securityContext.appArmorProfile kiểu Localhost, tên profile deny-write. Đặt ở cấp container thì ghi đè cấp Pod.",
+      say: "Giờ ta tạo Pod hello-apparmor. Trong securityContext, Pod khai báo profile kiểu Localhost với tên deny-write. Gói tin màu cam đi từ kubectl qua API server tới Node, rồi Node khởi động Pod. Vòng tròn viền xanh dương từ Profile sang Pod cho thấy profile được áp lên container. Nếu đặt ở cấp container thì nó ghi đè cấp Pod.",
       focus: ["dev", "api", "kubelet", "pod", "prof"], dim: ["fs"],
       cmd: ["# securityContext:", "#   appArmorProfile:", "#     type: Localhost", "#     localhostProfile: k8s-apparmor-example-deny-write", "kubectl create -f hello-apparmor.yaml"],
       flows: [["dev", "api", "req", "create"], ["api", "kubelet", "req", "chạy Pod"], ["kubelet", "pod", "req", "start"], ["prof", "pod", "hs", "áp profile"]],
@@ -38,12 +41,14 @@ htbLesson("k8s-apparmor", {
     {
       title: "Kiểm tra profile đang áp",
       text: "Đọc /proc/1/attr/current trong container để thấy tiến trình đang chạy dưới profile nào, ở chế độ enforce.",
+      say: "Làm sao biết profile đã thật sự có hiệu lực? Ta chạy lệnh kubectl exec để đọc một file đặc biệt trong thư mục proc của container. Kết quả cho thấy tiến trình đang chạy dưới profile deny-write, ở chế độ enforce. Nghĩa là kernel đang thực thi profile này, chứ không chỉ ghi log.",
       focus: ["dev", "pod"], dim: ["fs", "api"],
       cmd: ["kubectl exec hello-apparmor -- cat /proc/1/attr/current", "> k8s-apparmor-example-deny-write (enforce)"],
     },
     {
       title: "Thử ghi file: bị chặn",
       text: "touch /tmp/test bị kernel từ chối. Dù kẻ xấu chiếm được container, nó cũng không ghi được file nào.",
+      say: "Giờ thử tạo một file trong thư mục tmp. Các bạn nhìn gói tin màu đỏ đi từ hello-apparmor sang Hệ thống file, rồi dừng giữa đường. Kernel đã từ chối, báo Permission denied. Đây chính là giá trị của AppArmor: dù kẻ xấu chiếm được container, nó cũng không ghi được file nào.",
       focus: ["pod", "fs", "prof"], dim: ["dev", "api", "kubelet"],
       cmd: ["kubectl exec hello-apparmor -- touch /tmp/test", "> touch: /tmp/test: Permission denied"],
       flows: [["pod", "fs", "fail", "ghi /tmp/test"]],
@@ -52,6 +57,7 @@ htbLesson("k8s-apparmor", {
     {
       title: "Profile chưa nạp thì sao",
       text: "Tạo Pod hello-apparmor-2 dùng profile allow-write, chưa hề nạp lên node. Pod không chạy được và kẹt ở Pending; describe cho thấy sự kiện “profile not found”.",
+      say: "Nếu Pod đòi một profile chưa hề nạp lên node thì sao? Ta tạo Pod hello-apparmor-2 dùng profile allow-write. Gói tin màu đỏ từ Node đi tìm profile và dừng giữa đường, vì không có. Pod kẹt ở trạng thái Pending, và lệnh kubectl describe cho thấy sự kiện profile not found. Kubernetes thà không chạy còn hơn chạy mà không có bảo vệ.",
       focus: ["kubelet", "prof", "pod"], dim: ["dev", "api", "fs"],
       cmd: ["kubectl describe pod hello-apparmor-2", "> Status: Pending", "> Warning  Failed  …  apparmor profile not found k8s-apparmor-example-allow-write"],
       flows: [["kubelet", "prof", "fail", "allow-write?"]],
@@ -61,6 +67,7 @@ htbLesson("k8s-apparmor", {
     {
       title: "Ba kiểu profile",
       text: "RuntimeDefault: profile mặc định của container runtime. Localhost: profile do bạn nạp trên node (phải kèm localhostProfile). Unconfined: không áp AppArmor. Từ 1.30 dùng trường securityContext.appArmorProfile; annotation cũ đã bỏ.",
+      say: "Tóm lại, có ba kiểu profile. RuntimeDefault là profile mặc định của container runtime. Localhost là profile do bạn tự nạp trên node, phải kèm tên profile. Unconfined là không áp AppArmor. Từ bản 1.30, các bạn dùng trường appArmorProfile trong securityContext, annotation cũ đã bỏ. Và nhớ: profile phải được nạp lên node trước khi Pod chạy.",
       focus: ["prof"], dim: ["dev", "api", "fs", "kubelet", "pod"],
       badges: { pod: "" },
     },

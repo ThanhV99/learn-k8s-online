@@ -11,7 +11,7 @@ Mở thẳng `index.html` bằng trình duyệt, hoặc chạy một server tĩn
 npx serve .
 ```
 
-Phím tắt: `→` / `←` qua lại các bước · `R` chạy lại bước · `Ctrl K` tìm bài · `Esc` đóng menu.
+Phím tắt: `→` / `←` qua lại các bước · `R` chạy lại bước · `Space` bật/tắt tự chạy (kèm giọng giảng) · `V` tắt/bật tiếng · `Ctrl K` tìm bài · `Esc` đóng menu.
 Địa chỉ: `#/` chọn chủ đề, `#/chu-de/<mã-chủ-đề>` danh sách bài của chủ đề, `#/<mã-bài>/<bước>` một bước trong bài (gửi link thẳng được).
 Bài được tính là đã học (dấu ✓) khi bấm “✓ Xong bài” ở bước cuối.
 
@@ -44,7 +44,7 @@ Bài được xếp theo ba cấp trong `catalog.js`: **chủ đề** (`TOPICS`,
 
 - `nodes`: các hộp trên sơ đồ, toạ độ tâm trong khung 800 × 460.
 - `stats`: các ô số liệu phía trên sơ đồ.
-- `steps`: mỗi bước có `title`, `text`, tuỳ chọn `note`, `focus` / `dim` / `down` (tô sáng / làm mờ / đang sập),
+- `steps`: mỗi bước có `title`, `text`, `say` (lời giảng cho giọng đọc: viết để nghe, tóm ý `text` và `note`, khoảng 40–85 từ), `note`, `focus` / `dim` / `down` (tô sáng / làm mờ / đang sập),
   `stats` (giá trị ô số liệu), `badges` (nhãn nhỏ trên hộp), `cmd` (các dòng lệnh terminal; dòng bắt đầu `> ` là kết quả in ra, `# ` là chú thích) và `flows`.
 - `flows`: danh sách lượt; mỗi lượt là một gói tin `[từ, tới, loại, nhãn]` hoặc mảng các gói chạy cùng lúc.
   Loại: `req`, `res`, `hs` (bắt tay / kiểm tra), `fail`.

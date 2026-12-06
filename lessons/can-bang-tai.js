@@ -13,6 +13,7 @@ htbLesson("can-bang-tai", {
     {
       title: "Một cửa vào duy nhất",
       text: "Người dùng không biết có bao nhiêu server. Họ chỉ gửi tới một địa chỉ — địa chỉ của load balancer (LB).",
+      say: "Bài này nói về cân bằng tải, cách để nhiều server cùng gánh một lượng người dùng lớn. Điều đầu tiên cần hiểu: người dùng không hề biết phía sau có bao nhiêu server. Các bạn nhìn gói tin màu cam đi từ Người dùng tới Load balancer. Họ chỉ gửi tới đúng một địa chỉ, là địa chỉ của load balancer. Nhờ vậy, ta thêm hay bớt server phía sau mà người dùng không cần biết.",
       focus: ["users", "lb"],
       flows: [["users", "lb", "req", "GET /"]],
       stats: { song: "3/3", algo: "—" },
@@ -20,6 +21,7 @@ htbLesson("can-bang-tai", {
     {
       title: "Chia lần lượt (round robin)",
       text: "LB chuyển request thứ nhất cho Server 1, thứ hai cho Server 2, thứ ba cho Server 3, rồi quay vòng. Đơn giản và đều khi các request nặng như nhau.",
+      say: "Load balancer chia việc thế nào? Cách đơn giản nhất là round robin, tức là chia lần lượt. Các bạn nhìn các gói tin màu cam: request thứ nhất sang Server 1, thứ hai sang Server 2, thứ ba sang Server 3, rồi quay vòng lại. Mỗi server gánh khoảng một nghìn request mỗi giây. Cách này chia đều khi các request nặng gần như nhau.",
       focus: ["lb", "s1", "s2", "s3"],
       flows: [["users", "lb", "req", "#1"], ["lb", "s1", "req", "#1"], ["users", "lb", "req", "#2"], ["lb", "s2", "req", "#2"], ["users", "lb", "req", "#3"], ["lb", "s3", "req", "#3"]],
       stats: { moi: "1.000 req/s", algo: "Round robin" },
@@ -27,6 +29,7 @@ htbLesson("can-bang-tai", {
     {
       title: "Kiểm tra sức khoẻ",
       text: "Cứ vài giây LB gọi /health trên từng server. Server trả lời “ổn” thì còn được nhận việc.",
+      say: "Nhưng chia việc cho một server đã chết thì sao? Để tránh điều đó, cứ vài giây load balancer lại hỏi thăm từng server. Các bạn thấy các vòng tròn viền xanh dương, đó là lời gọi kiểm tra sức khoẻ gửi tới cả ba server cùng lúc. Rồi các câu trả lời màu xanh lá quay về, báo ổn. Server nào trả lời ổn thì mới tiếp tục được nhận việc.",
       focus: ["lb", "s1", "s2", "s3"],
       flows: [[["lb", "s1", "hs", "/health"], ["lb", "s2", "hs", "/health"], ["lb", "s3", "hs", "/health"]],
               [["s1", "lb", "res", "ổn"], ["s2", "lb", "res", "ổn"], ["s3", "lb", "res", "ổn"]]],
@@ -34,6 +37,7 @@ htbLesson("can-bang-tai", {
     {
       title: "Server 2 sập",
       text: "Server 2 hết bộ nhớ và không trả lời health check nữa. Sau vài lần thất bại liên tiếp, LB gạch nó khỏi danh sách.",
+      say: "Giờ Server 2 hết bộ nhớ và sập. Các bạn nhìn gói tin kiểm tra tới Server 2 chuyển màu đỏ và dừng giữa đường, vì không ai trả lời. Chỉ Server 1 và Server 3 gửi về câu trả lời màu xanh. Load balancer không gạch tên ngay sau một lần lỗi, mà đợi vài lần thất bại liên tiếp cho chắc, rồi mới loại Server 2 khỏi danh sách.",
       focus: ["lb"], down: ["s2"],
       flows: [[["lb", "s1", "hs", "/health"], ["lb", "s2", "fail", "/health"], ["lb", "s3", "hs", "/health"]],
               [["s1", "lb", "res", "ổn"], ["s3", "lb", "res", "ổn"]]],
@@ -42,6 +46,7 @@ htbLesson("can-bang-tai", {
     {
       title: "Chia lại cho server còn sống",
       text: "Request mới chỉ đi tới Server 1 và 3. Người dùng không thấy lỗi — chỉ là mỗi server gánh nhiều hơn.",
+      say: "Từ lúc này, các bạn thấy request mới màu cam chỉ đi tới Server 1 và Server 3. Người dùng không gặp lỗi nào, chỉ là mỗi server phải gánh nhiều hơn, lên khoảng một nghìn rưỡi request mỗi giây. Bài học quan trọng ở đây: luôn để dư sức chứa. Nếu mất một server mà các server còn lại bị quá tải, chúng sẽ lần lượt sập theo dây chuyền.",
       focus: ["lb", "s1", "s3"], down: ["s2"],
       flows: [["users", "lb", "req", "#4"], ["lb", "s1", "req", "#4"], ["users", "lb", "req", "#5"], ["lb", "s3", "req", "#5"]],
       stats: { moi: "1.500 req/s" },
@@ -50,6 +55,7 @@ htbLesson("can-bang-tai", {
     {
       title: "Vì sao server phải “stateless”",
       text: "Request sau của cùng một người có thể rơi vào server khác. Nếu giỏ hàng chỉ nằm trong RAM của Server 2 thì giờ đã mất. Cách đúng: để phiên làm việc ở chỗ chung (Redis, database) để server nào cũng phục vụ được.",
+      say: "Tóm lại, load balancer cho ta một cửa vào duy nhất, chia việc đều, và tự né server hỏng. Nhưng muốn vậy, server phải stateless. Request sau của cùng một người có thể rơi vào server khác, nên giỏ hàng không được nằm trong bộ nhớ riêng của một máy. Hãy để phiên làm việc ở chỗ chung như Redis hay database. Còn sticky session, tức gắn người dùng với một server, thì dễ làm nhưng chia tải kém đều, và vẫn mất phiên khi server đó sập.",
       focus: ["s1", "s3"], down: ["s2"],
       note: "Cách khác là “sticky session” (gắn người dùng với 1 server) — dễ làm nhưng chia tải kém đều và vẫn mất phiên khi server đó sập.",
     },

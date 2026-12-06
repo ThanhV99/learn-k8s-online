@@ -12,6 +12,7 @@ htbLesson("cache", {
     {
       title: "Khách mở trang sản phẩm",
       text: "Ứng dụng hỏi app server thông tin sản phẩm #42. App server có thể đọc từ database, nhưng thử cache trước.",
+      say: "Trong bài này, chúng ta sẽ xem cache giúp hệ thống nhanh hơn như thế nào. Một khách mở trang sản phẩm số 42. Các bạn nhìn gói tin màu cam đi từ Ứng dụng tới App server. App server hoàn toàn có thể đọc thẳng từ database, nhưng database thì chậm. Vì vậy nó sẽ thử hỏi cache trước.",
       focus: ["client", "app"],
       flows: [["client", "app", "req", "SP #42"]],
       stats: { hit: "0", miss: "0", ttl: "—" },
@@ -19,6 +20,7 @@ htbLesson("cache", {
     {
       title: "Tìm trong cache: không có (miss)",
       text: "Lần đầu chưa ai hỏi #42 nên cache trống. Đây là “cache miss”.",
+      say: "App server hỏi cache xem có sản phẩm 42 chưa. Các bạn thấy gói tin màu cam đi sang Cache, và câu trả lời màu đỏ dừng giữa đường: không có. Lý do đơn giản, đây là lần đầu tiên có người hỏi sản phẩm này, nên cache còn trống. Trường hợp này gọi là cache miss.",
       focus: ["app", "cache"],
       flows: [["app", "cache", "req", "GET sp:42"], ["cache", "app", "fail", "không có"]],
       stats: { miss: "1" },
@@ -26,6 +28,7 @@ htbLesson("cache", {
     {
       title: "Đọc database",
       text: "App server đọc database — chậm hơn vì phải truy vấn, có thể chạm ổ đĩa.",
+      say: "Không có trong cache, app server đành hỏi database. Các bạn nhìn gói tin màu cam đi xuống Database, rồi dữ liệu sản phẩm màu xanh quay về. Lần đọc này mất khoảng 40 mili giây, vì database phải chạy truy vấn và có khi phải đọc ổ đĩa.",
       focus: ["app", "db"],
       flows: [["app", "db", "req", "SELECT"], ["db", "app", "res", "SP #42"]],
       stats: { tg: "40 ms" },
@@ -33,6 +36,7 @@ htbLesson("cache", {
     {
       title: "Ghi vào cache, kèm hạn dùng",
       text: "App server lưu kết quả vào cache với TTL 60 giây rồi trả cho khách. Cách “app tự đọc cache, thiếu thì tự nạp” gọi là cache-aside.",
+      say: "Có dữ liệu rồi, app server làm hai việc. Các bạn thấy gói tin màu cam đi lên Cache để lưu kết quả, kèm hạn dùng 60 giây, gọi là TTL. Đồng thời câu trả lời màu xanh được gửi về cho khách. Cách làm này, app tự đọc cache, thiếu thì tự đọc database rồi nạp vào, gọi là cache-aside.",
       focus: ["app", "cache", "client"],
       flows: [["app", "cache", "req", "SET sp:42"], ["app", "client", "res", "SP #42"]],
       stats: { ttl: "60 s" },
@@ -40,6 +44,7 @@ htbLesson("cache", {
     {
       title: "Khách thứ hai: có sẵn (hit)",
       text: "Khách khác xem #42. Lần này cache có sẵn, trả về ngay, database không phải làm gì.",
+      say: "Giờ một khách khác cũng xem sản phẩm 42. Các bạn nhìn: gói tin màu cam đi tới App server, rồi sang Cache, và lần này cache trả lời màu xanh, có sẵn. Database đứng yên, không phải làm gì. Thời gian chỉ còn khoảng 2 mili giây thay vì 40. Đây gọi là cache hit.",
       focus: ["client", "app", "cache"], dim: ["db"],
       flows: [["client", "app", "req", "SP #42"], ["app", "cache", "req", "GET sp:42"], ["cache", "app", "res", "có!"], ["app", "client", "res", "SP #42"]],
       stats: { hit: "1", tg: "2 ms" },
@@ -47,6 +52,7 @@ htbLesson("cache", {
     {
       title: "Giá thay đổi: xoá cache",
       text: "Shop đổi giá #42. Ghi vào database xong thì xoá khoá sp:42 trong cache. Lần đọc sau sẽ miss và nạp giá mới.",
+      say: "Nhưng nếu shop đổi giá thì sao? Các bạn thấy app server ghi giá mới xuống Database, rồi gửi lệnh xoá khoá sản phẩm 42 trong Cache. Lần đọc sau sẽ miss và nạp giá mới. Nếu quên xoá, khách sẽ thấy giá cũ cho tới khi hết TTL. Vì thế TTL là lưới an toàn, đảm bảo dữ liệu cũ không sống quá lâu.",
       focus: ["app", "db", "cache"],
       flows: [["app", "db", "req", "UPDATE giá"], ["app", "cache", "fail", "DEL sp:42"]],
       stats: { ttl: "—" },
@@ -55,6 +61,7 @@ htbLesson("cache", {
     {
       title: "Đo hiệu quả bằng hit rate",
       text: "Hit rate = hit / (hit + miss). Trang sản phẩm hot thường đạt trên 90%: database chỉ còn gánh phần nhỏ, còn người dùng thấy trang nhanh hơn rõ rệt.",
+      say: "Tóm lại, cache giúp đọc nhanh hơn và giảm tải cho database. Để đo hiệu quả, ta dùng hit rate: số lần hit chia cho tổng số lần hỏi. Trang sản phẩm hot thường đạt trên 90 phần trăm, nên database chỉ còn gánh một phần nhỏ. Các bạn nhớ: cache hợp nhất với dữ liệu đọc nhiều, ghi ít, và chấp nhận cũ một chút.",
       focus: ["cache"],
       stats: { hit: "9.420", miss: "580", tg: "≈ 4 ms" },
       note: "Cache tốt nhất cho dữ liệu đọc nhiều, ghi ít, và chấp nhận cũ một chút.",

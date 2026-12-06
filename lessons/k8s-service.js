@@ -15,6 +15,7 @@ htbLesson("k8s-service", {
     {
       title: "Không gọi thẳng vào Pod được",
       text: "IP của Pod chỉ dùng được bên trong cụm. Hơn nữa Pod có thể chết và được thay bằng Pod mới với IP khác, nên kể cả bên trong cũng không nên nhớ IP Pod.",
+      say: "Ở bài này, chúng ta sẽ mở app ra bên ngoài bằng Service. Hãy bắt đầu từ vấn đề. Các bạn nhìn gói tin màu đỏ đi từ Bên ngoài tới Pod bootcamp và dừng giữa đường. IP của Pod chỉ dùng được trong cụm. Hơn nữa, Pod có thể chết và được thay bằng Pod mới với IP khác, nên kể cả bên trong cụm cũng không nên nhớ IP của Pod.",
       focus: ["user", "pod"], dim: ["dev", "cp", "svc", "other"],
       flows: [["user", "pod", "fail", "10.244.0.5:8080"]],
       stats: { loai: "—", port: "—", ep: "—" },
@@ -22,6 +23,7 @@ htbLesson("k8s-service", {
     {
       title: "Tạo Service kiểu NodePort",
       text: "Service là một lớp trừu tượng: “nhóm Pod này, và cách để tới chúng”. expose tạo Service cho Deployment, mở cổng 8080 và gán thêm một cổng NodePort trên node.",
+      say: "Service là một lớp trừu tượng, nói rằng: đây là nhóm Pod này, và đây là cách để tới chúng. Lệnh kubectl expose tạo Service cho Deployment, mở cổng 8080, và gán thêm một cổng NodePort trên node. Các bạn thấy gói tin màu cam đi từ kubectl tới Control plane, rồi Control plane tạo ra Service.",
       focus: ["dev", "cp", "svc"], dim: ["user", "other"],
       cmd: ["kubectl expose deployment/kubernetes-bootcamp --type=\"NodePort\" --port 8080", "kubectl get services", "> kubernetes-bootcamp   NodePort   10.96.…   8080:3xxxx/TCP"],
       flows: [["dev", "cp", "req", "expose NodePort"], ["cp", "svc", "req", "tạo Service"]],
@@ -30,6 +32,7 @@ htbLesson("k8s-service", {
     {
       title: "Service tìm Pod bằng nhãn",
       text: "Service không nhớ IP Pod mà dùng bộ chọn nhãn (selector) app=kubernetes-bootcamp. Pod nào mang nhãn khớp thì được đưa vào danh sách endpoints; Pod khác bị bỏ qua.",
+      say: "Service không nhớ IP của Pod, mà tìm Pod bằng nhãn. Các bạn nhìn: vòng tròn viền xanh dương hỏi Pod bootcamp xem có nhãn app bằng bootcamp không, còn gói tin tới Pod khác thì màu đỏ, bị bỏ qua vì nhãn không khớp. Pod bootcamp trả lời khớp, và được đưa vào danh sách endpoints. Nhờ vậy, Pod có thay IP thì Service vẫn tìm ra.",
       focus: ["svc", "pod", "other"], dim: ["dev", "cp", "user"],
       cmd: ["kubectl describe services/kubernetes-bootcamp", "> Selector:   app=kubernetes-bootcamp", "> Endpoints:  10.244.0.5:8080"],
       flows: [[["svc", "pod", "hs", "app=bootcamp?"], ["svc", "other", "fail", "app=bootcamp?"]], [["pod", "svc", "res", "khớp"]]],
@@ -38,6 +41,7 @@ htbLesson("k8s-service", {
     {
       title: "Gọi app từ bên ngoài",
       text: "Lấy số NodePort, rồi gọi vào IP của node minikube ở cổng đó. Service chuyển request tới Pod có nhãn khớp.",
+      say: "Giờ thử gọi app từ bên ngoài. Ta lấy số NodePort, rồi gọi vào IP của node minikube ở cổng đó. Các bạn theo dõi gói tin màu cam đi từ Bên ngoài tới Service, sang Pod bootcamp, rồi lời chào màu xanh quay về. Nếu dùng minikube với Docker Desktop, hãy chạy lệnh minikube service kèm tùy chọn url ở cửa sổ khác, rồi gọi vào địa chỉ nó in ra.",
       focus: ["user", "svc", "pod"], dim: ["dev", "cp", "other"],
       cmd: [
         "export NODE_PORT=\"$(kubectl get services/kubernetes-bootcamp -o go-template='{{(index .spec.ports 0).nodePort}}')\"",
@@ -50,12 +54,14 @@ htbLesson("k8s-service", {
     {
       title: "Bốn loại Service",
       text: "ClusterIP (mặc định): chỉ gọi được trong cụm. NodePort: thêm cùng một cổng trên mỗi node, gọi bằng IP-node:cổng. LoadBalancer: thêm bộ cân bằng tải ngoài với IP cố định (trên cloud hỗ trợ). ExternalName: trả về một tên miền (bản ghi CNAME), không chuyển tiếp gì.",
+      say: "Service có bốn loại. ClusterIP là mặc định, chỉ gọi được trong cụm. NodePort mở cùng một cổng trên mọi node. LoadBalancer thêm một bộ cân bằng tải bên ngoài với IP cố định, trên các cloud có hỗ trợ. Còn ExternalName chỉ trả về một tên miền, không chuyển tiếp gì. Dễ nhớ là mỗi loại bao loại trước: NodePort cũng có ClusterIP, LoadBalancer cũng có NodePort.",
       focus: ["svc"], dim: ["dev", "cp", "other"],
       note: "Mỗi loại bao loại trước: NodePort cũng có ClusterIP, LoadBalancer cũng có NodePort.",
     },
     {
       title: "Nhãn để phân loại và lọc",
       text: "Nhãn là cặp khoá/giá trị gắn lên bất kỳ đối tượng nào, lúc tạo hay sau này. Deployment tự gắn app=kubernetes-bootcamp; bạn có thể thêm nhãn riêng, vd version=v1, rồi lọc bằng -l.",
+      say: "Nhãn là cặp khoá và giá trị, gắn được lên bất kỳ đối tượng nào, lúc tạo hay về sau. Deployment tự gắn nhãn app cho Pod, và bạn có thể thêm nhãn riêng, ví dụ version bằng v1. Các bạn thấy gói tin màu cam đi qua Control plane để gắn nhãn mới lên Pod bootcamp. Sau đó, lệnh kubectl get pods với tùy chọn l giúp lọc theo nhãn.",
       focus: ["dev", "cp", "pod"], dim: ["user", "svc", "other"],
       cmd: ["kubectl get pods -l app=kubernetes-bootcamp", "kubectl label pods \"$POD_NAME\" version=v1", "kubectl get pods -l version=v1"],
       flows: [["dev", "cp", "req", "label version=v1"], ["cp", "pod", "req", "+ version=v1"]],
@@ -64,6 +70,7 @@ htbLesson("k8s-service", {
     {
       title: "Xoá Service: app vẫn chạy",
       text: "Xoá Service thì bên ngoài không gọi vào được nữa, nhưng Pod vẫn sống vì Deployment vẫn giữ nó. Từ trong container, curl localhost:8080 vẫn trả lời.",
+      say: "Cuối cùng, thử xoá Service. Các bạn nhìn gói tin màu đỏ từ Bên ngoài dừng giữa đường, vì không còn cửa vào. Nhưng Pod vẫn sống, vì Deployment vẫn giữ nó, và gọi từ trong container vẫn có trả lời. Muốn dừng hẳn app thì phải xoá Deployment. Tóm lại, Service cho Pod một cửa vào ổn định, tìm Pod bằng nhãn, và tồn tại độc lập với Pod.",
       focus: ["user", "pod"], down: ["svc"], dim: ["other"],
       cmd: ["kubectl delete service -l app=kubernetes-bootcamp", "curl http://\"$(minikube ip):$NODE_PORT\"", "> curl: (7) Failed to connect", "kubectl exec -ti $POD_NAME -- curl http://localhost:8080", "> Hello Kubernetes bootcamp! | … | v=1"],
       flows: [["dev", "cp", "req", "delete service"], ["user", "svc", "fail", "NodePort"]],

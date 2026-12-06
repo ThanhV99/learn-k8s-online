@@ -15,6 +15,7 @@ htbLesson("k8s-sidecar", {
     {
       title: "Sidecar làm gì",
       text: "Sidecar là container phụ nằm chung Pod với app, lo việc ngoài lề: gom log, đo đạc, mã hoá kết nối… App ghi log ra, sidecar gửi log đi.",
+      say: "Bài này giới thiệu sidecar, một mẫu thiết kế rất phổ biến trong Kubernetes. Sidecar là container phụ nằm chung Pod với app, lo việc ngoài lề như gom log, đo đạc hay mã hoá kết nối. Các bạn nhìn gói tin màu cam: Container app ghi log sang Sidecar, rồi Sidecar đẩy log tới Kho log. Nhờ vậy, app chỉ cần tập trung vào việc chính.",
       focus: ["side", "app", "logs"], dim: ["cp", "kubelet", "webhook"],
       flows: [["app", "side", "req", "log"], ["side", "logs", "req", "đẩy log"]],
       stats: { pha: "—", side: "—", app: "—" },
@@ -22,12 +23,14 @@ htbLesson("k8s-sidecar", {
     {
       title: "Khai báo sidecar gắn sẵn",
       text: "Sidecar gắn sẵn (built-in) được khai báo trong initContainers nhưng có restartPolicy: Always. Nhờ đó nó không chạy một lần rồi thoát như init container thường mà chạy suốt đời Pod.",
+      say: "Sidecar gắn sẵn được khai báo trong phần initContainers, nhưng có thêm restartPolicy bằng Always. Chi tiết nhỏ này rất quan trọng. Init container thường chỉ chạy một lần rồi thoát. Còn khi có restartPolicy Always, nó trở thành sidecar, chạy suốt đời của Pod, song song với app.",
       focus: ["side"], dim: ["cp", "kubelet", "webhook", "logs"],
       cmd: ["# spec:", "#   initContainers:", "#   - name: log-shipper", "#     restartPolicy: Always", "#   containers:", "#   - name: app"],
     },
     {
       title: "Khởi động trước app",
       text: "kubelet chạy sidecar trước, chờ nó khởi động xong rồi mới chạy container app. Nhờ vậy dòng log đầu tiên của app cũng không bị mất.",
+      say: "Thứ tự khởi động là điểm mạnh của sidecar gắn sẵn. Các bạn nhìn gói tin màu cam số một: kubelet chạy Sidecar trước. Sidecar báo đã chạy bằng gói tin xanh lá. Chỉ khi đó, gói tin số hai mới khởi động Container app. Nhờ vậy, ngay cả dòng log đầu tiên của app cũng không bị mất.",
       focus: ["kubelet", "side", "app"], dim: ["cp", "webhook", "logs"],
       flows: [["kubelet", "side", "req", "① start"], ["side", "kubelet", "res", "đã chạy"], ["kubelet", "app", "req", "② start"]],
       stats: { pha: "Khởi động", side: "Running", app: "Running" },
@@ -35,6 +38,7 @@ htbLesson("k8s-sidecar", {
     {
       title: "Dừng sau app",
       text: "Khi Pod kết thúc, app nhận SIGTERM trước. App dừng xong, sidecar mới nhận SIGTERM; quá hạn thì bị SIGKILL. Sidecar kịp đẩy nốt log cuối của app.",
+      say: "Khi Pod kết thúc, thứ tự đảo ngược lại. Các bạn thấy gói tin màu đỏ số một: app nhận tín hiệu SIGTERM trước. Trong lúc app dừng, Sidecar vẫn kịp đẩy nốt log cuối tới Kho log. App dừng xong, Sidecar mới nhận SIGTERM. Nếu quá hạn mà chưa dừng, nó sẽ bị SIGKILL.",
       focus: ["kubelet", "side", "app"], dim: ["cp", "webhook"],
       flows: [["kubelet", "app", "fail", "① SIGTERM"], ["side", "logs", "req", "log cuối"], ["kubelet", "side", "fail", "② SIGTERM"]],
       stats: { pha: "Kết thúc", side: "Terminated", app: "Terminated" },
@@ -42,11 +46,13 @@ htbLesson("k8s-sidecar", {
     {
       title: "Không giữ Job lại",
       text: "Với Job (restartPolicy OnFailure hoặc Never), app xong việc là Job hoàn thành, dù sidecar vẫn đang chạy. Trước đây sidecar viết như container thường khiến Job treo mãi.",
+      say: "Sidecar gắn sẵn còn giải quyết một vấn đề cũ với Job. Job là loại việc chạy xong là kết thúc. Trước đây, nếu viết sidecar như container thường, sidecar chạy mãi không dừng, khiến Job treo mãi. Giờ thì khác: app xong việc là Job hoàn thành, dù sidecar vẫn đang chạy.",
       focus: ["app", "side"], dim: ["cp", "kubelet", "webhook", "logs"],
     },
     {
       title: "Kiểm tra cụm có hỗ trợ",
       text: "Cần Kubernetes đủ mới (bản hướng dẫn nêu từ 1.29; ổn định từ 1.33). Kiểm tra feature gate SidecarContainers trên API server và trên từng node.",
+      say: "Tính năng này cần Kubernetes đủ mới. Bản hướng dẫn nêu từ bản 1.29, và ổn định từ bản 1.33. Các bạn thấy vòng tròn viền xanh dương từ kubelet tới API server, tượng trưng cho việc kiểm tra feature gate tên là SidecarContainers. Cần kiểm tra trên cả API server lẫn từng node, vì mỗi nơi có thể khác nhau.",
       focus: ["cp", "kubelet"], dim: ["side", "app", "logs", "webhook"],
       cmd: ["kubectl get --raw /metrics | grep kubernetes_feature_enabled | grep SidecarContainers", "> kubernetes_feature_enabled{name=\"SidecarContainers\",stage=\"BETA\"} 1", "kubectl get --raw /api/v1/nodes/<node>/proxy/metrics | grep SidecarContainers"],
       flows: [["kubelet", "cp", "hs", "feature gate"]],
@@ -54,6 +60,7 @@ htbLesson("k8s-sidecar", {
     {
       title: "Lỗi hay gặp: mất restartPolicy",
       text: "Một số công cụ cũ ghi đè Pod spec và làm rơi restartPolicy: Always. Sidecar biến thành init container thường, chạy mãi không thoát, Pod kẹt ở pha khởi tạo.",
+      say: "Một lỗi hay gặp: vài công cụ cũ ghi đè cả Pod spec và làm rơi mất restartPolicy Always. Khi đó, sidecar biến thành init container thường. Nó chạy mãi không thoát, nên app không bao giờ được khởi động, và Pod kẹt ở pha khởi tạo. Cách sửa là cho công cụ cập nhật bằng patch, chứ không ghi đè cả spec.",
       focus: ["kubelet"], down: ["side"], dim: ["cp", "logs", "webhook", "app"],
       cmd: ["kubectl describe pod <tên-pod>", "# kiểm tra init container còn restartPolicy: Always không"],
       stats: { pha: "Init (kẹt)", side: "không thoát", app: "chưa chạy" },
@@ -62,6 +69,7 @@ htbLesson("k8s-sidecar", {
     {
       title: "Sidecar được tiêm tự động",
       text: "Service mesh thường dùng mutating webhook để tự chèn sidecar vào mọi Pod. Nếu có node chưa hỗ trợ sidecar gắn sẵn, gắn nhãn node và dùng node affinity để Pod có sidecar chỉ lên node hỗ trợ.",
+      say: "Trong thực tế, service mesh thường tự chèn sidecar vào mọi Pod bằng mutating webhook. Các bạn nhìn gói tin màu cam từ Webhook tới API server, rồi Pod spec tới kubelet, và kubelet khởi động Sidecar. Nếu có node chưa hỗ trợ, hãy gắn nhãn node và dùng node affinity. Tóm lại: sidecar gắn sẵn khởi động trước app, dừng sau app, và không giữ Job lại.",
       focus: ["webhook", "cp", "kubelet"], dim: ["app", "logs"],
       flows: [["webhook", "cp", "req", "chèn sidecar"], ["cp", "kubelet", "req", "Pod spec"], ["kubelet", "side", "req", "start"]],
       stats: { pha: "Khởi động", side: "Running", app: "—" },

@@ -15,6 +15,7 @@ htbLesson("k8s-seccomp", {
     {
       title: "Mọi việc đều là syscall",
       text: "Mở file, đọc mạng, tạo tiến trình… đều là syscall gửi cho kernel. seccomp đứng giữa container và kernel, xét từng syscall theo profile: cho qua, ghi log, hay trả lỗi.",
+      say: "Bài này nói về seccomp, cách giới hạn những gì một container được nhờ kernel làm. Mở file, đọc mạng, tạo tiến trình, tất cả đều là syscall gửi cho kernel. Các bạn nhìn gói tin màu cam đi từ http-echo sang seccomp, rồi được cho qua tới Kernel Linux. seccomp đứng giữa, xét từng syscall theo profile: cho qua, ghi log, hoặc trả lỗi.",
       focus: ["app", "filter", "kernel"], dim: ["curl", "log", "profiles"],
       flows: [["app", "filter", "req", "syscall"], ["filter", "kernel", "req", "cho qua"]],
       stats: { profile: "—", state: "—", syscall: "—" },
@@ -22,6 +23,7 @@ htbLesson("k8s-seccomp", {
     {
       title: "Chuẩn bị profile",
       text: "Ba profile mẫu: audit.json ghi log mọi syscall (SCMP_ACT_LOG); violation.json trả lỗi cho mọi syscall (SCMP_ACT_ERRNO); fine-grained.json chỉ cho phép một danh sách. Cụm kind gắn thư mục profiles vào /var/lib/kubelet/seccomp/profiles trên node.",
+      say: "Ta chuẩn bị ba profile mẫu. Profile audit ghi log mọi syscall. Profile violation trả lỗi cho mọi syscall. Còn profile fine-grained chỉ cho phép một danh sách định sẵn. Gói tin màu cam từ Profile JSON sang seccomp cho thấy profile được nạp. Cụm kind gắn thư mục profiles vào đúng chỗ kubelet tìm trên node.",
       focus: ["profiles", "filter"], dim: ["curl", "app", "kernel", "log"],
       cmd: ["ls profiles", "> audit.json  fine-grained.json  violation.json", "kind create cluster --config=kind.yaml"],
       flows: [["profiles", "filter", "req", "nạp profile"]],
@@ -29,6 +31,7 @@ htbLesson("k8s-seccomp", {
     {
       title: "RuntimeDefault",
       text: "Cách dễ nhất: seccompProfile type RuntimeDefault, dùng profile mặc định của container runtime, chặn sẵn các syscall nguy hiểm hiếm khi cần.",
+      say: "Cách dễ nhất là dùng RuntimeDefault, tức profile mặc định của container runtime. Nó chặn sẵn những syscall nguy hiểm mà ứng dụng bình thường hiếm khi cần. Các bạn không phải viết gì cả, chỉ cần khai báo kiểu profile này trong Pod. Đây là điểm khởi đầu tốt cho hầu hết ứng dụng.",
       focus: ["app", "filter"], dim: ["curl", "log", "profiles", "kernel"],
       cmd: ["kubectl apply -f https://k8s.io/examples/pods/security/seccomp/ga/default-pod.yaml"],
       stats: { profile: "RuntimeDefault", state: "Running" },
@@ -36,6 +39,7 @@ htbLesson("k8s-seccomp", {
     {
       title: "Profile audit: cho qua nhưng ghi lại",
       text: "audit-pod dùng profiles/audit.json. Gọi app qua NodePort: app chạy bình thường, còn syslog ghi lại từng syscall nó dùng. Đây là cách tìm xem app thực sự cần syscall nào.",
+      say: "Với profile audit, ta gọi app qua NodePort. Gói tin màu cam đi từ curl vào http-echo, rồi app gửi syscall sang seccomp. Cùng lúc, syscall được cho qua tới kernel, và vòng tròn viền xanh dương ghi lại vào syslog. Gói tin màu xanh quay về curl báo OK. App chạy bình thường, còn log cho các bạn biết app thực sự cần những syscall nào.",
       focus: ["curl", "app", "filter", "kernel", "log"], dim: ["profiles"],
       cmd: ["kubectl expose pod audit-pod --type NodePort --port 5678", "curl localhost:32373", "> just made some syscalls!", "tail -f /var/log/syslog | grep 'http-echo'", "> audit: type=1326 … comm=\"http-echo\" … syscall=51"],
       flows: [["curl", "app", "req", "GET"], ["app", "filter", "req", "syscall"], [["filter", "kernel", "req", "cho qua"], ["filter", "log", "hs", "ghi log"]], ["app", "curl", "res", "OK"]],
@@ -44,6 +48,7 @@ htbLesson("k8s-seccomp", {
     {
       title: "Profile violation: chặn tất cả",
       text: "violation-pod dùng profile trả lỗi cho mọi syscall. App không làm được gì kể cả khởi động, nên Pod rơi vào CrashLoopBackOff.",
+      say: "Giờ đến thái cực ngược lại: profile violation trả lỗi cho mọi syscall. Các bạn nhìn gói tin màu đỏ từ seccomp đi về phía kernel và dừng giữa đường. App không làm được gì, kể cả khởi động. Vì vậy Pod liên tục sập và rơi vào trạng thái CrashLoopBackOff. Chặn hết thì an toàn, nhưng chẳng chạy được gì.",
       focus: ["app", "filter", "kernel"], down: ["app"], dim: ["curl", "log", "profiles"],
       cmd: ["kubectl apply -f https://k8s.io/examples/pods/security/seccomp/ga/violation-pod.yaml", "kubectl get pod violation-pod", "> violation-pod   0/1   CrashLoopBackOff   1"],
       flows: [["app", "filter", "req", "syscall"], ["filter", "kernel", "fail", "ERRNO"]],
@@ -52,6 +57,7 @@ htbLesson("k8s-seccomp", {
     {
       title: "Profile vừa đủ",
       text: "fine-pod dùng fine-grained.json: mặc định chặn, chỉ mở danh sách syscall app cần. App chạy tốt và syslog im lặng vì không có gì bất thường. Đây là mục tiêu: đặc quyền tối thiểu.",
+      say: "Điểm cân bằng là profile fine-grained: mặc định chặn, chỉ mở đúng danh sách syscall app cần. Gói tin màu cam từ curl vào app, syscall nằm trong danh sách nên được cho qua tới kernel, và gói tin màu xanh quay về curl. App chạy tốt, syslog im lặng vì không có gì bất thường. Đây chính là mục tiêu: đặc quyền tối thiểu.",
       focus: ["curl", "app", "filter", "kernel"], dim: ["log", "profiles"],
       cmd: ["kubectl apply -f https://k8s.io/examples/pods/security/seccomp/ga/fine-pod.yaml", "kubectl expose pod fine-pod --type NodePort --port 5678", "curl localhost:<nodePort>", "> just made some syscalls!"],
       flows: [["curl", "app", "req", "GET"], ["app", "filter", "req", "syscall"], ["filter", "kernel", "req", "trong danh sách"], ["app", "curl", "res", "OK"]],
@@ -60,6 +66,7 @@ htbLesson("k8s-seccomp", {
     {
       title: "Mặc định cho cả node",
       text: "Bật seccompDefault trên kubelet (cờ --seccomp-default) thì Pod không khai báo gì cũng nhận RuntimeDefault. Lưu ý: container privileged: true luôn chạy không có seccomp.",
+      say: "Cuối cùng, các bạn có thể bật seccompDefault trên kubelet. Khi đó Pod không khai báo gì cũng tự nhận RuntimeDefault. Lưu ý: container chạy chế độ privileged luôn chạy không có seccomp. Tóm lại cả bài: dùng audit để tìm syscall app cần, viết profile vừa đủ, và lấy RuntimeDefault làm mức sàn cho mọi Pod.",
       focus: ["filter"], dim: ["curl", "log", "profiles", "app", "kernel"],
       cmd: ["# kubeletExtraArgs:", "#   seccomp-default: \"true\"", "kubectl delete pod audit-pod fine-pod default-pod violation-pod --wait --now"],
       stats: { profile: "RuntimeDefault (mặc định)" },

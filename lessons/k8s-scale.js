@@ -17,6 +17,7 @@ htbLesson("k8s-scale", {
     {
       title: "Đang có 1 bản",
       text: "Deployment đang giữ 1 Pod. Thực ra Deployment tạo ra một ReplicaSet (tên dạng kubernetes-bootcamp-<chuỗi ngẫu nhiên>), và ReplicaSet mới là thứ đếm và giữ đúng số Pod.",
+      say: "Bài này nói về scale, tức là chạy nhiều bản của cùng một app. Hiện tại Deployment đang giữ đúng một Pod. Nhưng các bạn lưu ý, Deployment không tự đếm Pod. Nó tạo ra một ReplicaSet, và ReplicaSet mới là thứ giữ đúng số Pod mong muốn. Các bạn nhìn gói tin màu cam đi từ Bên ngoài vào Service, rồi tới Pod duy nhất đang chạy.",
       focus: ["cp", "svc", "p1"], dim: ["p2", "p3", "p4"],
       cmd: ["kubectl get deployments", "> kubernetes-bootcamp   1/1   1   1", "kubectl get rs", "> NAME                             DESIRED   CURRENT   READY", "> kubernetes-bootcamp-644c5687f4   1         1         1"],
       flows: [["user", "svc", "req", "GET /"], ["svc", "p1", "req", "GET /"]],
@@ -25,6 +26,7 @@ htbLesson("k8s-scale", {
     {
       title: "Tăng lên 4 bản",
       text: "Chỉ cần đổi con số mong muốn. ReplicaSet thấy thiếu 3 Pod và tạo thêm, đặt lên node còn tài nguyên.",
+      say: "Muốn chạy bốn bản, ta không cần tạo từng Pod bằng tay. Chỉ cần đổi con số mong muốn bằng lệnh kubectl scale. Các bạn nhìn gói tin màu cam đi từ kubectl tới Deployment, rồi ba gói tin cùng lúc tỏa ra ba Pod mới. ReplicaSet thấy thiếu ba Pod nên tạo thêm, và đặt chúng lên node còn tài nguyên.",
       focus: ["dev", "cp", "p2", "p3", "p4"], dim: ["user", "svc"],
       cmd: ["kubectl scale deployments/kubernetes-bootcamp --replicas=4"],
       flows: [["dev", "cp", "req", "--replicas=4"], [["cp", "p2", "req", "tạo Pod"], ["cp", "p3", "req", "tạo Pod"], ["cp", "p4", "req", "tạo Pod"]]],
@@ -33,12 +35,14 @@ htbLesson("k8s-scale", {
     {
       title: "Mỗi Pod một IP",
       text: "get pods -o wide cho thấy 4 Pod, mỗi Pod có IP riêng. describe deployment ghi lại sự kiện đổi số bản.",
+      say: "Giờ ta kiểm tra lại bằng lệnh kubectl get pods kèm tùy chọn xem rộng. Kết quả có bốn Pod, tất cả đều Running, và mỗi Pod có một địa chỉ IP riêng. Còn lệnh describe deployment thì ghi lại sự kiện đổi số bản. Câu hỏi đặt ra là: có bốn địa chỉ khác nhau như vậy, người dùng biết gọi vào đâu?",
       focus: ["p1", "p2", "p3", "p4"], dim: ["user", "svc", "dev"],
       cmd: ["kubectl get pods -o wide", "> …-wp67j   Running   10.244.0.5", "> …-x4k2m   Running   10.244.0.6", "> …-9qzt8   Running   10.244.0.7", "> …-b7nfd   Running   10.244.0.8"],
     },
     {
       title: "Service tự cập nhật danh sách",
       text: "Service theo dõi Pod qua nhãn, nên cả 4 Pod mới đều tự vào danh sách endpoints. Bạn không phải sửa gì ở Service.",
+      say: "Câu trả lời là Service. Service không nhớ từng địa chỉ IP, mà chọn Pod theo nhãn. Pod nào mang đúng nhãn sẽ tự động vào danh sách endpoints. Các bạn nhìn bốn vòng tròn viền xanh dương đi từ Service tới cả bốn Pod cùng lúc. Nhờ vậy, khi scale lên hay xuống, các bạn không phải sửa gì ở Service.",
       focus: ["svc", "p1", "p2", "p3", "p4"], dim: ["dev", "cp", "user"],
       cmd: ["kubectl describe services/kubernetes-bootcamp", "> Endpoints: 10.244.0.5:8080,10.244.0.6:8080,10.244.0.7:8080 + 1 more"],
       flows: [[["svc", "p1", "hs", "endpoint"], ["svc", "p2", "hs", "endpoint"], ["svc", "p3", "hs", "endpoint"], ["svc", "p4", "hs", "endpoint"]]],
@@ -47,6 +51,7 @@ htbLesson("k8s-scale", {
     {
       title: "Gọi nhiều lần: mỗi lần một Pod",
       text: "curl liên tục vào Service: dòng “Running on” đổi tên Pod giữa các lần. Service có bộ cân bằng tải sẵn và chỉ gửi tới Pod đang sẵn sàng.",
+      say: "Bây giờ ta gọi app nhiều lần liên tiếp. Các bạn nhìn ba gói tin màu cam, lần lượt đi qua Service rồi rơi vào ba Pod khác nhau. Trong kết quả, dòng Running on đổi tên Pod sau mỗi lần gọi. Đó là vì Service có sẵn bộ cân bằng tải, và nó chỉ gửi request tới những Pod đang sẵn sàng.",
       focus: ["user", "svc", "p1", "p2", "p3", "p4"], dim: ["dev", "cp"],
       cmd: ["curl http://\"$(minikube ip):$NODE_PORT\"", "> Hello Kubernetes bootcamp! | Running on: kubernetes-bootcamp-644c5687f4-wp67j | v=1", "curl http://\"$(minikube ip):$NODE_PORT\"", "> Hello Kubernetes bootcamp! | Running on: kubernetes-bootcamp-644c5687f4-9qzt8 | v=1"],
       flows: [["user", "svc", "req", "#1"], ["svc", "p1", "req", "#1"], ["user", "svc", "req", "#2"], ["svc", "p3", "req", "#2"], ["user", "svc", "req", "#3"], ["svc", "p2", "req", "#3"]],
@@ -54,6 +59,7 @@ htbLesson("k8s-scale", {
     {
       title: "Một Pod chết: tự thay",
       text: "Pod …x4k2m sập. Service ngừng gửi tới nó ngay. ReplicaSet thấy chỉ còn 3/4 nên tạo Pod thay thế, có tên và IP mới.",
+      say: "Giả sử một Pod bỗng sập. Các bạn thấy gói tin màu đỏ từ Service dừng giữa đường: Service ngừng gửi request tới Pod đó ngay. Đồng thời, ReplicaSet thấy chỉ còn ba trên bốn, nên tạo một Pod thay thế, với tên và IP mới. Đây chính là khả năng tự chữa lành: các bạn khai báo bốn bản, Kubernetes giữ đúng bốn bản dù Pod hay node gặp sự cố.",
       focus: ["cp", "svc"], down: ["p2"], dim: ["dev", "user"],
       flows: [["svc", "p2", "fail", "endpoint"], ["cp", "p2", "req", "Pod thay thế"]],
       stats: { ready: "3/4", ep: "3" },
@@ -62,6 +68,7 @@ htbLesson("k8s-scale", {
     {
       title: "Giảm về 2 bản",
       text: "Hết cao điểm thì giảm số bản. ReplicaSet dừng bớt 2 Pod; Service cũng tự bỏ chúng khỏi endpoints. Giảm về 0 nghĩa là dừng hết Pod.",
+      say: "Tóm lại cả bài: scale chỉ là đổi con số mong muốn, phần còn lại Kubernetes lo. Hết giờ cao điểm, ta giảm về hai bản. Các bạn thấy hai gói tin màu đỏ dừng hai Pod, và Service cũng tự bỏ chúng khỏi danh sách. Giảm về không nghĩa là dừng hết Pod. Ngoài ra, Kubernetes còn có autoscaling, gọi là HPA, tự đổi số bản theo tải, nhưng nằm ngoài phạm vi bài này.",
       focus: ["dev", "cp", "p1", "p2"], dim: ["p3", "p4", "user"],
       cmd: ["kubectl scale deployments/kubernetes-bootcamp --replicas=2", "kubectl get pods -o wide", "> 2 Pod Running"],
       flows: [["dev", "cp", "req", "--replicas=2"], [["cp", "p3", "fail", "dừng"], ["cp", "p4", "fail", "dừng"]]],

@@ -16,6 +16,7 @@ htbLesson("k8s-external-ip", {
     {
       title: "Chạy 5 bản app",
       text: "File mẫu tạo Deployment hello-world: 5 bản, image hello-app:2.0, cổng 8080. Sơ đồ vẽ gộp Pod 3 tới 5 vào một hộp.",
+      say: "Mục tiêu của bài này là đưa app ra Internet bằng một địa chỉ IP công khai. Trước hết, file mẫu tạo Deployment hello-world gồm năm bản, chạy ở cổng 8080. Các bạn nhìn gói tin màu cam đi từ kubectl tới hello-world, rồi tỏa ra các Pod cùng lúc. Để sơ đồ gọn, Pod ba tới năm được gộp vào một hộp.",
       focus: ["dev", "rs", "p1", "p2", "p3"], dim: ["user", "lb"],
       cmd: ["kubectl apply -f https://k8s.io/examples/service/load-balancer-example.yaml"],
       flows: [["dev", "rs", "req", "apply"], [["rs", "p1", "req", "tạo"], ["rs", "p2", "req", "tạo"], ["rs", "p3", "req", "tạo ×3"]]],
@@ -24,12 +25,14 @@ htbLesson("k8s-external-ip", {
     {
       title: "Deployment → ReplicaSet → Pod",
       text: "Deployment tạo một ReplicaSet; ReplicaSet giữ đủ 5 Pod chạy. Xem từng lớp bằng get và describe.",
+      say: "Có ba lớp các bạn cần phân biệt. Deployment là nơi các bạn khai báo mong muốn. Deployment tạo ra một ReplicaSet, và ReplicaSet mới là thứ giữ đủ năm Pod chạy. Muốn xem từng lớp, các bạn dùng lệnh kubectl get và kubectl describe cho deployment và replicaset.",
       focus: ["rs"], dim: ["user", "lb", "dev"],
       cmd: ["kubectl get deployments hello-world", "kubectl get replicasets", "kubectl describe replicasets"],
     },
     {
       title: "Xin một IP công khai",
       text: "expose với --type=LoadBalancer tạo Service my-service. Cloud dựng bộ cân bằng tải ngoài và cấp IP công khai; lúc đầu cột EXTERNAL-IP là <pending>, chờ một chút rồi xem lại.",
+      say: "Giờ ta dùng lệnh kubectl expose với kiểu LoadBalancer, tạo Service tên my-service. Các bạn thấy gói tin màu cam từ kubectl tới my-service. Cloud sẽ dựng một bộ cân bằng tải bên ngoài và cấp IP công khai. Lúc đầu cột EXTERNAL-IP báo đang chờ. Đợi một chút rồi xem lại, các bạn sẽ nhận được địa chỉ, như câu trả lời màu xanh lá.",
       focus: ["dev", "lb"], dim: ["p1", "p2", "p3", "user"],
       cmd: ["kubectl expose deployment hello-world --type=LoadBalancer --name=my-service", "kubectl get services my-service", "> my-service   LoadBalancer   10.3.245.137   104.198.205.71   8080:32377/TCP"],
       flows: [["dev", "lb", "req", "expose"], ["lb", "dev", "res", "104.198.205.71"]],
@@ -38,6 +41,7 @@ htbLesson("k8s-external-ip", {
     {
       title: "Service biết các Pod",
       text: "describe service liệt kê Endpoints: IP và cổng của cả 5 Pod. Service chia request cho các địa chỉ này.",
+      say: "Service làm sao biết gửi request đi đâu? Lệnh kubectl describe services cho thấy danh sách Endpoints, gồm IP và cổng của cả năm Pod. Các bạn nhìn các vòng tròn viền xanh dương đi từ my-service tới các Pod cùng lúc. Service chia request cho chính những địa chỉ này.",
       focus: ["lb", "p1", "p2", "p3"], dim: ["dev", "user", "rs"],
       cmd: ["kubectl describe services my-service", "> Endpoints: 10.0.0.6:8080,10.0.1.6:8080,10.0.1.7:8080 + 2 more..."],
       flows: [[["lb", "p1", "hs", "endpoint"], ["lb", "p2", "hs", "endpoint"], ["lb", "p3", "hs", "endpoint ×3"]]],
@@ -45,6 +49,7 @@ htbLesson("k8s-external-ip", {
     {
       title: "Gọi từ Internet",
       text: "Ai cũng gọi được IP công khai ở cổng 8080. Mỗi request rơi vào một Pod.",
+      say: "Giờ ai trên Internet cũng gọi được IP công khai ở cổng 8080. Các bạn nhìn gói tin màu cam đi từ Internet vào my-service, rồi tới Pod 2. Câu trả lời màu xanh lá Hello world quay về theo đường cũ. Lưu ý: trên minikube không có cloud để cấp IP, nên EXTERNAL-IP cứ báo đang chờ. Khi đó, hãy dùng lệnh minikube service my-service thay thế.",
       focus: ["user", "lb", "p2"], dim: ["dev", "rs"],
       cmd: ["curl http://104.198.205.71:8080", "> Hello, world!", "> Version: 2.0.0", "> Hostname: hello-world-…"],
       flows: [["user", "lb", "req", "GET :8080"], ["lb", "p2", "req", "GET"], ["p2", "lb", "res", "Hello, world!"], ["lb", "user", "res", "Hello, world!"]],
@@ -53,6 +58,7 @@ htbLesson("k8s-external-ip", {
     {
       title: "Dọn dẹp",
       text: "Xoá Service rồi xoá Deployment; ReplicaSet và Pod bị xoá theo.",
+      say: "Cuối cùng, xoá Service rồi xoá Deployment. Các bạn thấy hai gói tin màu đỏ đi từ kubectl. Khi xoá Deployment, ReplicaSet và các Pod cũng bị xoá theo. Tóm lại cả bài: Deployment giữ năm Pod qua ReplicaSet, còn Service kiểu LoadBalancer xin cloud một IP công khai và chia request cho các Pod.",
       focus: ["dev"], down: ["lb", "p1", "p2", "p3"], dim: ["user"],
       cmd: ["kubectl delete services my-service", "kubectl delete deployment hello-world"],
       flows: [["dev", "lb", "fail", "delete"], ["dev", "rs", "fail", "delete"]],

@@ -15,6 +15,7 @@ htbLesson("k8s-hello-minikube", {
     {
       title: "Bật cụm và dashboard",
       text: "minikube start dựng cụm 1 node vừa làm control plane vừa chạy app. minikube dashboard mở giao diện web để xem cụm bằng chuột thay vì gõ lệnh.",
+      say: "Bài này là chuyến chạy thử nhanh với minikube, một cụm Kubernetes nhỏ ngay trên máy các bạn. Lệnh minikube start dựng cụm một node, vừa làm control plane vừa chạy app. Các bạn thấy gói tin màu cam đi từ kubectl tới Control plane. Còn lệnh minikube dashboard mở giao diện web, đọc trạng thái cụm và trả về màu xanh lá, để xem cụm bằng chuột thay vì gõ lệnh.",
       focus: ["dev", "cp", "dash"], dim: ["pod", "svc", "metrics"],
       cmd: ["minikube start", "# cửa sổ khác:", "minikube dashboard --url"],
       flows: [["dev", "cp", "req", "minikube start"], ["dash", "cp", "req", "đọc trạng thái"], ["cp", "dash", "res", "cụm, Pod, log"]],
@@ -23,6 +24,7 @@ htbLesson("k8s-hello-minikube", {
     {
       title: "Tạo Deployment hello-node",
       text: "Một lệnh tạo Deployment chạy image agnhost, lệnh netexec mở web server ở cổng 8080. Deployment theo dõi Pod và khởi động lại container nếu nó dừng.",
+      say: "Chỉ với một lệnh kubectl create deployment, ta có app chạy image agnhost, mở web server ở cổng 8080. Các bạn nhìn gói tin màu cam từ kubectl tới Control plane, rồi tới Pod hello-node, và câu trả lời màu xanh lá báo Running. Vì sao dùng Deployment mà không tạo Pod trực tiếp? Vì Deployment theo dõi Pod, và khởi động lại container nếu nó dừng.",
       focus: ["dev", "cp", "pod"], dim: ["dash", "svc", "metrics"],
       cmd: ["kubectl create deployment hello-node \\", "    --image=registry.k8s.io/e2e-test-images/agnhost:2.53 \\", "    -- /agnhost netexec --http-port=8080", "kubectl get deployments", "> hello-node   1/1   1   1"],
       flows: [["dev", "cp", "req", "create deployment"], ["cp", "pod", "req", "tạo Pod"], ["pod", "cp", "res", "Running"]],
@@ -31,6 +33,7 @@ htbLesson("k8s-hello-minikube", {
     {
       title: "Xem sự kiện và log",
       text: "get pods, get events để biết chuyện gì đã xảy ra; config view để xem kubectl đang nối tới cụm nào; logs để đọc những gì app in ra.",
+      say: "Khi có chuyện, các bạn cần biết cách quan sát. Lệnh get pods và get events cho biết chuyện gì đã xảy ra. Lệnh config view cho biết kubectl đang nối tới cụm nào. Còn lệnh logs đọc những gì app in ra. Các bạn nhìn yêu cầu màu cam đi qua Control plane tới Pod, rồi log màu xanh lá quay ngược về kubectl.",
       focus: ["dev", "cp", "pod"], dim: ["dash", "svc", "metrics"],
       cmd: ["kubectl get events", "kubectl config view", "kubectl logs hello-node-…", "> Started HTTP server on port 8080", "> Started UDP server on port 8081"],
       flows: [["dev", "cp", "req", "logs"], ["cp", "pod", "req", "logs"], ["pod", "cp", "res", "stdout"], ["cp", "dev", "res", "stdout"]],
@@ -38,6 +41,7 @@ htbLesson("k8s-hello-minikube", {
     {
       title: "Mở ra ngoài bằng Service",
       text: "Pod chỉ gọi được trong mạng của cụm. expose với --type=LoadBalancer tạo Service cho phép gọi từ ngoài vào.",
+      say: "Pod chỉ gọi được bên trong mạng của cụm. Muốn gọi từ ngoài vào, ta dùng lệnh kubectl expose với kiểu LoadBalancer để tạo Service. Các bạn thấy gói tin màu cam từ kubectl qua Control plane, rồi tạo ra Service. Trên cloud, LoadBalancer sẽ được cấp IP ngoài. Còn trên minikube, cột EXTERNAL-IP cứ báo đang chờ, nên ta dùng lệnh minikube service để mở.",
       focus: ["dev", "cp", "svc"], dim: ["dash", "metrics"],
       cmd: ["kubectl expose deployment hello-node --type=LoadBalancer --port=8080", "kubectl get services", "> hello-node   LoadBalancer   10.108.144.78   <pending>   8080:30369/TCP"],
       flows: [["dev", "cp", "req", "expose"], ["cp", "svc", "req", "tạo Service"]],
@@ -47,6 +51,7 @@ htbLesson("k8s-hello-minikube", {
     {
       title: "Gọi thử app",
       text: "minikube service hello-node mở trình duyệt tới đúng địa chỉ Service; request đi qua Service tới Pod.",
+      say: "Lệnh minikube service hello-node mở trình duyệt tới đúng địa chỉ của Service. Các bạn nhìn gói tin màu cam đi từ kubectl vào Service, rồi tới Pod ở cổng 8080. Câu trả lời màu xanh lá 200 OK đi ngược về theo đúng đường đó. App của các bạn đã chạy thật trên Kubernetes.",
       focus: ["dev", "svc", "pod"], dim: ["dash", "cp", "metrics"],
       cmd: ["minikube service hello-node"],
       flows: [["dev", "svc", "req", "GET /"], ["svc", "pod", "req", ":8080"], ["pod", "svc", "res", "200 OK"], ["svc", "dev", "res", "200 OK"]],
@@ -54,6 +59,7 @@ htbLesson("k8s-hello-minikube", {
     {
       title: "Bật add-on đo tài nguyên",
       text: "minikube có sẵn nhiều add-on. Bật metrics-server thì kubectl top xem được CPU và RAM từng Pod đang dùng.",
+      say: "minikube có sẵn nhiều add-on, bật lên là dùng. Ta bật metrics-server để đo tài nguyên. Các bạn thấy vòng tròn viền xanh dương: metrics-server đo Pod, rồi gửi số liệu màu xanh lá về Control plane và tới kubectl. Nhờ vậy, lệnh kubectl top pods cho biết mỗi Pod đang dùng bao nhiêu CPU và RAM.",
       focus: ["metrics", "pod", "cp", "dev"], dim: ["dash", "svc"],
       cmd: ["minikube addons list", "minikube addons enable metrics-server", "kubectl top pods", "> hello-node-…   1m   6Mi"],
       flows: [["metrics", "pod", "hs", "đo"], ["metrics", "cp", "res", "số liệu"], ["cp", "dev", "res", "1m · 6Mi"]],
@@ -62,6 +68,7 @@ htbLesson("k8s-hello-minikube", {
     {
       title: "Dọn dẹp",
       text: "Xoá Service, xoá Deployment, tắt add-on và dừng máy ảo. minikube delete xoá hẳn cụm nếu không dùng nữa.",
+      say: "Học xong thì dọn dẹp: xoá Service, xoá Deployment, tắt add-on và dừng minikube. Các bạn thấy hai gói tin màu đỏ xoá Service và Pod. Nếu không dùng nữa, minikube delete xoá hẳn cụm. Một lưu ý an toàn: image agnhost có endpoint chạy lệnh tuỳ ý, chỉ dùng để học, đừng mở ra Internet. Tóm lại, các bạn đã đi trọn vòng: dựng cụm, chạy app, quan sát, mở ra ngoài và đo tài nguyên.",
       focus: ["dev", "cp"], down: ["pod", "svc"], dim: ["dash", "metrics"],
       cmd: ["kubectl delete service hello-node", "kubectl delete deployment hello-node", "minikube addons disable metrics-server", "minikube stop"],
       flows: [["dev", "cp", "req", "delete"], [["cp", "svc", "fail", "xoá"], ["cp", "pod", "fail", "xoá"]]],
