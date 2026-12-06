@@ -1,0 +1,87 @@
+/* ZooKeeper: luôn giữ đa số (k8s-zookeeper): sơ đồ, các bước và câu kiểm tra viết tay của bài.
+   Tên, tóm tắt, nhóm bài nằm trong catalog.js. File này chỉ được tải khi mở bài.
+   Dựa theo https://kubernetes.io/docs/tutorials/ (viết lại bằng tiếng Việt, kèm sơ đồ). */
+htbLesson("k8s-zookeeper", {
+  nodes: {
+    dev:    { x: 110, y: 110, icon: "💻", label: "Quản trị", sub: "kubectl" },
+    pdb:    { x: 110, y: 250, icon: "🛡️", label: "zk-pdb", sub: "maxUnavailable: 1" },
+    client: { x: 110, y: 390, icon: "🔌", label: "Client", sub: "zk-cs:2181" },
+    zk0:    { x: 400, y: 110, icon: "🐘", label: "zk-0", sub: "myid 1 · node A" },
+    zk1:    { x: 690, y: 250, icon: "🐘", label: "zk-1", sub: "myid 2 · node B" },
+    zk2:    { x: 400, y: 390, icon: "🐘", label: "zk-2", sub: "myid 3 · node C" },
+  },
+  stats: [["song", "Server sống"], ["quorum", "Đa số"], ["data", "/hello"]],
+  steps: [
+    {
+      title: "Đa số mới được quyết",
+      text: "ZooKeeper giữ cấu hình và khoá cho hệ thống phân tán. Mỗi lần ghi phải được đa số server đồng ý (giao thức Zab). Với 3 server, cần ít nhất 2 sống thì cụm mới ghi được.",
+      focus: ["zk0", "zk1", "zk2"], dim: ["dev", "pdb", "client"],
+      stats: { song: "3/3", quorum: "cần 2", data: "—" },
+    },
+    {
+      title: "Một file, đủ mọi thứ",
+      text: "zookeeper.yaml tạo: Service headless zk-hs (cổng 2888, 3888 để server nói chuyện với nhau), Service zk-cs (2181 cho client), PodDisruptionBudget zk-pdb và StatefulSet zk 3 bản, mỗi Pod ổ 10Gi. Anti-affinity buộc mỗi Pod một node khác nhau.",
+      focus: ["dev", "zk0", "zk1", "zk2", "pdb"], dim: ["client"],
+      cmd: ["kubectl apply -f https://k8s.io/examples/application/zookeeper/zookeeper.yaml", "kubectl get pods -w -l app=zk"],
+      flows: [["dev", "zk0", "req", "apply"]],
+    },
+    {
+      title: "Mỗi server biết mình là ai",
+      text: "myid lấy từ số thứ tự Pod + 1. zoo.cfg liệt kê cả 3 server bằng tên DNS ổn định, nên Pod có đổi IP cũng không sao.",
+      focus: ["zk0", "zk1", "zk2"], dim: ["dev", "pdb", "client"],
+      cmd: ["kubectl exec zk-0 -- cat /opt/zookeeper/conf/zoo.cfg", "> server.1=zk-0.zk-hs.default.svc.cluster.local:2888:3888", "> server.2=zk-1.zk-hs.default.svc.cluster.local:2888:3888", "> server.3=zk-2.zk-hs.default.svc.cluster.local:2888:3888"],
+      flows: [[["zk0", "zk1", "hs", "2888/3888"], ["zk1", "zk2", "hs", "2888/3888"], ["zk2", "zk0", "hs", "2888/3888"]]],
+    },
+    {
+      title: "Ghi ở một nơi, đọc ở nơi khác",
+      text: "Tạo /hello = world trên zk-0. Bản ghi được nhân bản sang cả nhóm, nên đọc từ zk-1 cũng ra world.",
+      focus: ["dev", "zk0", "zk1", "zk2"], dim: ["pdb", "client"],
+      cmd: ["kubectl exec zk-0 -- zkCli.sh create /hello world", "kubectl exec zk-1 -- zkCli.sh get /hello", "> world"],
+      flows: [["dev", "zk0", "req", "create /hello"], [["zk0", "zk1", "hs", "đồng bộ"], ["zk0", "zk2", "hs", "đồng bộ"]], ["dev", "zk1", "req", "get /hello"], ["zk1", "dev", "res", "world"]],
+      stats: { data: "world" },
+    },
+    {
+      title: "Xoá cả StatefulSet, dữ liệu vẫn còn",
+      text: "Xoá StatefulSet zk rồi apply lại. Pod mới gắn lại đúng PVC datadir-zk-0…2 nên /hello vẫn là world.",
+      focus: ["dev", "zk2"], dim: ["pdb", "client"],
+      cmd: ["kubectl delete statefulset zk", "kubectl apply -f …/zookeeper.yaml", "kubectl exec zk-2 -- zkCli.sh get /hello", "> world"],
+      flows: [["dev", "zk2", "req", "get /hello"], ["zk2", "dev", "res", "world"]],
+    },
+    {
+      title: "Mất một server vẫn chạy",
+      text: "Giết tiến trình java trong zk-0. Còn 2/3 nên vẫn đủ đa số, client vẫn đọc ghi bình thường. Kubernetes khởi động lại container; liveness và readiness probe phát hiện server không khoẻ.",
+      focus: ["zk1", "zk2", "client"], down: ["zk0"], dim: ["pdb"],
+      cmd: ["kubectl exec zk-0 -- pkill java", "kubectl get pod -w -l app=zk", "> zk-0   0/1   Error", "> zk-0   1/1   Running   1"],
+      flows: [["client", "zk2", "req", "get /hello"], ["zk2", "zk1", "hs", "đa số ✓"], ["zk2", "client", "res", "world"]],
+      stats: { song: "2/3", quorum: "2 ✓" },
+    },
+    {
+      title: "Bảo trì node: PDB giữ đa số",
+      text: "Quản trị viên drain node để bảo trì. Drain node của zk-0: được, vì zk-pdb cho phép tối đa 1 Pod vắng. Định drain thêm node nữa khi Pod vừa dời đi chưa có chỗ chạy lại: bị chặn, vì sẽ còn 1/3 và mất đa số.",
+      focus: ["dev", "pdb"], down: ["zk0"], dim: ["client"],
+      cmd: ["kubectl drain $(kubectl get pod zk-0 --template {{.spec.nodeName}}) --ignore-daemonsets --force --delete-emptydir-data", "kubectl drain <node của zk-1> …", "> error when evicting pod \"zk-1\": Cannot evict pod as it would violate the pod's disruption budget."],
+      flows: [["dev", "pdb", "req", "drain node A"], ["pdb", "dev", "res", "cho phép"], ["dev", "pdb", "req", "drain node B"], ["pdb", "dev", "fail", "chặn"]],
+      stats: { song: "2/3" },
+      note: "Bảo trì xong nhớ kubectl uncordon các node để chúng nhận Pod trở lại.",
+    },
+    {
+      title: "Cập nhật và quay lui",
+      text: "Đổi CPU request thành 0.3: Pod được thay ngược thứ tự zk-2 → zk-1 → zk-0, từng cái một nên luôn giữ đa số. rollout history xem các bản, rollout undo quay lại.",
+      focus: ["zk0", "zk1", "zk2", "dev"], dim: ["pdb", "client"],
+      cmd: ["kubectl patch sts zk --type='json' -p='[{\"op\": \"replace\", \"path\": \"/spec/template/spec/containers/0/resources/requests/cpu\", \"value\":\"0.3\"}]'", "kubectl rollout status sts/zk", "kubectl rollout history sts/zk", "kubectl rollout undo sts/zk"],
+      flows: [["dev", "zk2", "req", "① zk-2"], ["dev", "zk1", "req", "② zk-1"], ["dev", "zk0", "req", "③ zk-0"]],
+      stats: { song: "3/3", quorum: "2 ✓" },
+    },
+  ],
+  quiz: [
+    { q: "Ensemble ZooKeeper 3 server cần ít nhất mấy server sống để còn ghi được?", step: 1,
+      a: ["2", "1", "3", "0"],
+      explain: "Cần đa số: hơn một nửa của 3 là 2." },
+    { q: "PodDisruptionBudget zk-pdb (maxUnavailable: 1) chặn điều gì?", step: 7,
+      a: ["Việc rút (drain) làm quá 1 Pod zk vắng mặt cùng lúc", "Mọi lần khởi động lại Pod", "Pod bị crash", "Việc scale lên"],
+      explain: "Nhờ vậy bảo trì node không làm mất đa số." },
+    { q: "Anti-affinity trong bài để làm gì?", step: 2,
+      a: ["Đặt mỗi Pod zk trên một node khác nhau", "Gom các Pod zk lên một node", "Chặn client lạ", "Ưu tiên node có GPU"],
+      explain: "Một node hỏng chỉ mất tối đa một server." },
+  ],
+});

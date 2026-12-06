@@ -1,0 +1,11 @@
+# log, ảnh chụp của Playwright khi chạy thử
+.playwright-mcp/
+# cấu hình Claude Code riêng của từng máy
+.claude/settings.local.json
+# kết quả thử nghiệm skill (không phải mã nguồn)
+.claude/skills/*-workspace/
+# hệ điều hành / trình soạn thảo
+.DS_Store
+Thumbs.db
+.vscode/
+.vercel

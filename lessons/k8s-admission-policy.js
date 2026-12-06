@@ -1,0 +1,82 @@
+/* Kiểm tra và sửa yêu cầu bằng CEL (k8s-admission-policy): sơ đồ, các bước và câu kiểm tra viết tay của bài.
+   Tên, tóm tắt, nhóm bài nằm trong catalog.js. File này chỉ được tải khi mở bài.
+   Dựa theo https://kubernetes.io/docs/tutorials/ (viết lại bằng tiếng Việt, kèm sơ đồ). */
+htbLesson("k8s-admission-policy", {
+  nodes: {
+    dev:  { x: 110, y: 250, icon: "💻", label: "kubectl", sub: "cluster-admin" },
+    api:  { x: 400, y: 250, icon: "🧠", label: "API server", sub: "admission" },
+    etcd: { x: 690, y: 250, icon: "🗄️", label: "etcd", sub: "lưu đối tượng" },
+    vap:  { x: 400, y: 100, icon: "✅", label: "Validating", sub: "replicas >= 2" },
+    bind: { x: 690, y: 100, icon: "🔗", label: "Binding", sub: "Deny · ns default" },
+    map:  { x: 400, y: 400, icon: "✏️", label: "Mutating", sub: "+ nhãn baseline" },
+    cm:   { x: 690, y: 400, icon: "🗂️", label: "ConfigMap", sub: "default: baseline" },
+  },
+  stats: [["vap", "Validating"], ["map", "Mutating"], ["kq", "Kết quả"]],
+  steps: [
+    {
+      title: "Admission: cửa kiểm soát cuối",
+      text: "Mỗi yêu cầu tạo hay sửa đối tượng, sau khi xác thực và phân quyền, còn qua bước admission trước khi được lưu vào etcd. Chính sách viết bằng CEL chạy ngay trong API server, không cần dựng webhook riêng.",
+      focus: ["dev", "api", "etcd"], dim: ["vap", "bind", "map", "cm"],
+      flows: [["dev", "api", "req", "create"], ["api", "etcd", "req", "lưu"]],
+      stats: { vap: "—", map: "—", kq: "—" },
+    },
+    {
+      title: "Policy: Deployment ít nhất 2 bản",
+      text: "ValidatingAdmissionPolicy enforce-multiple-replicas-deployments áp cho Deployment khi CREATE và UPDATE, với điều kiện object.spec.replicas >= 2. Chỉ có policy thì chưa có tác dụng gì.",
+      focus: ["vap"], dim: ["dev", "etcd", "bind", "map", "cm"],
+      cmd: ["kubectl apply --server-side -f https://k8s.io/examples/access/manifest-admission-control/vap-min-replicas.yaml"],
+      stats: { vap: "chưa bind" },
+    },
+    {
+      title: "Binding bật policy",
+      text: "Binding chỉ định áp policy ở đâu và làm gì khi vi phạm: namespace default, hành động Deny. Các hành động khác: Warn (cảnh báo) và Audit (ghi nhật ký).",
+      focus: ["vap", "bind"], dim: ["dev", "etcd", "map", "cm"],
+      cmd: ["# kind: ValidatingAdmissionPolicyBinding", "# policyName: enforce-multiple-replicas-deployments", "# validationActions: [Deny]", "# matchResources.namespaceSelector: kubernetes.io/metadata.name=default"],
+      flows: [["bind", "vap", "req", "bật · Deny"]],
+      stats: { vap: "Deny" },
+    },
+    {
+      title: "Deployment 1 bản: bị từ chối",
+      text: "Tạo Deployment replicas: 1 trong default. API server chạy biểu thức CEL, kết quả false, yêu cầu bị từ chối và không có gì được lưu.",
+      focus: ["dev", "api", "vap"], dim: ["etcd", "map", "cm", "bind"],
+      cmd: ["kubectl create deployment demo --image=nginx --replicas=1", "> error: … denied request: ValidatingAdmissionPolicy 'enforce-multiple-replicas-deployments' … failed"],
+      flows: [["dev", "api", "req", "replicas: 1"], ["api", "vap", "hs", "≥ 2?"], ["vap", "api", "fail", "false"], ["api", "dev", "fail", "Denied"]],
+      stats: { kq: "từ chối ✗" },
+    },
+    {
+      title: "Deployment 3 bản: cho qua",
+      text: "Cùng lệnh với replicas: 3, điều kiện đúng, đối tượng được lưu. Deployment cũ có 0 hay 1 bản không bị ảnh hưởng cho tới khi có người sửa nó.",
+      focus: ["dev", "api", "vap", "etcd"], dim: ["map", "cm", "bind"],
+      flows: [["dev", "api", "req", "replicas: 3"], ["api", "vap", "hs", "≥ 2?"], ["vap", "api", "res", "true"], ["api", "etcd", "req", "lưu"]],
+      stats: { kq: "cho qua ✓" },
+    },
+    {
+      title: "Mutating: tự gắn nhãn",
+      text: "MutatingAdmissionPolicy default-pod-security-baseline (cần cụm 1.36+): namespace mới, không bắt đầu bằng kube-, chưa có nhãn Pod Security thì tự thêm enforce: baseline. Nó chỉ đặt mặc định: ai tự ghi enforce: privileged vẫn được tôn trọng.",
+      focus: ["dev", "api", "map", "etcd"], dim: ["vap", "bind", "cm"],
+      cmd: ["kubectl apply --server-side -f https://k8s.io/examples/access/manifest-admission-control/default-pod-security-baseline.yaml", "kubectl create ns example", "kubectl describe ns example", "> Labels: pod-security.kubernetes.io/enforce=baseline"],
+      flows: [["dev", "api", "req", "create ns"], ["api", "map", "hs", "có nhãn chưa?"], ["map", "api", "res", "+ baseline"], ["api", "etcd", "req", "lưu"]],
+      stats: { map: "baseline", kq: "đã thêm nhãn" },
+    },
+    {
+      title: "Tham số từ ConfigMap",
+      text: "Bản có tham số đọc mức mặc định từ ConfigMap default-pod-security-standard trong kube-system (paramKind + paramRef). Đổi data.default thành restricted là namespace tạo sau nhận restricted, không phải sửa policy.",
+      focus: ["map", "cm", "api"], dim: ["vap", "bind", "dev"],
+      cmd: ["kubectl --namespace kube-system edit configmap default-pod-security-standard", "# data.default: baseline → restricted", "kubectl create ns yet-another-example"],
+      flows: [["map", "cm", "req", "đọc default"], ["cm", "map", "res", "restricted"], ["map", "api", "res", "+ restricted"]],
+      stats: { map: "restricted (từ ConfigMap)" },
+      note: "Dọn dẹp: xoá các policy, binding, ConfigMap và các namespace đã tạo trong bài.",
+    },
+  ],
+  quiz: [
+    { q: "Tạo ValidatingAdmissionPolicy xong nhưng chưa có binding. Điều gì xảy ra?", step: 2,
+      a: ["Chưa có tác dụng gì", "Mọi Deployment bị chặn", "Chỉ cảnh báo", "API server khởi động lại"],
+      explain: "Binding mới bật policy và chọn phạm vi, hành động." },
+    { q: "Policy chạy ở đâu?", step: 1,
+      a: ["Ngay trong API server, bằng biểu thức CEL", "Trong một webhook riêng", "Trên kubelet", "Trong etcd"],
+      explain: "Không cần dựng và vận hành webhook." },
+    { q: "MutatingAdmissionPolicy trong bài có cấm namespace dùng mức privileged không?", step: 6,
+      a: ["Không, nó chỉ đặt mặc định khi namespace chưa có nhãn", "Có, luôn ép về baseline", "Có, xoá namespace vi phạm", "Chỉ cấm trong kube-system"],
+      explain: "Mutating thêm nhãn mặc định; muốn cấm thì dùng validating." },
+  ],
+});

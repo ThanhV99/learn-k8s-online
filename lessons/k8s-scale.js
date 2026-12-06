@@ -1,0 +1,83 @@
+/* Chạy nhiều bản: scale (k8s-scale): sơ đồ, các bước và câu kiểm tra viết tay của bài.
+   Tên, tóm tắt, nhóm bài nằm trong catalog.js. File này chỉ được tải khi mở bài.
+   Dựa theo https://kubernetes.io/docs/tutorials/ (viết lại bằng tiếng Việt, kèm sơ đồ). */
+htbLesson("k8s-scale", {
+  nodes: {
+    dev:  { x: 600, y: 110, icon: "💻", label: "kubectl", sub: "máy bạn" },
+    cp:   { x: 600, y: 235, icon: "🧠", label: "Deployment", sub: "ReplicaSet" },
+    user: { x: 300, y: 110, icon: "🌍", label: "Bên ngoài", sub: "curl nhiều lần" },
+    svc:  { x: 300, y: 235, icon: "🔀", label: "Service", sub: "cân bằng tải" },
+    p1:   { x: 100, y: 405, icon: "📦", label: "Pod …wp67j", sub: "10.244.0.5" },
+    p2:   { x: 300, y: 405, icon: "📦", label: "Pod …x4k2m", sub: "10.244.0.6" },
+    p3:   { x: 500, y: 405, icon: "📦", label: "Pod …9qzt8", sub: "10.244.0.7" },
+    p4:   { x: 700, y: 405, icon: "📦", label: "Pod …b7nfd", sub: "10.244.0.8" },
+  },
+  stats: [["desired", "Mong muốn"], ["ready", "READY"], ["ep", "Endpoints"]],
+  steps: [
+    {
+      title: "Đang có 1 bản",
+      text: "Deployment đang giữ 1 Pod. Thực ra Deployment tạo ra một ReplicaSet (tên dạng kubernetes-bootcamp-<chuỗi ngẫu nhiên>), và ReplicaSet mới là thứ đếm và giữ đúng số Pod.",
+      focus: ["cp", "svc", "p1"], dim: ["p2", "p3", "p4"],
+      cmd: ["kubectl get deployments", "> kubernetes-bootcamp   1/1   1   1", "kubectl get rs", "> NAME                             DESIRED   CURRENT   READY", "> kubernetes-bootcamp-644c5687f4   1         1         1"],
+      flows: [["user", "svc", "req", "GET /"], ["svc", "p1", "req", "GET /"]],
+      stats: { desired: "1", ready: "1/1", ep: "1" },
+    },
+    {
+      title: "Tăng lên 4 bản",
+      text: "Chỉ cần đổi con số mong muốn. ReplicaSet thấy thiếu 3 Pod và tạo thêm, đặt lên node còn tài nguyên.",
+      focus: ["dev", "cp", "p2", "p3", "p4"], dim: ["user", "svc"],
+      cmd: ["kubectl scale deployments/kubernetes-bootcamp --replicas=4"],
+      flows: [["dev", "cp", "req", "--replicas=4"], [["cp", "p2", "req", "tạo Pod"], ["cp", "p3", "req", "tạo Pod"], ["cp", "p4", "req", "tạo Pod"]]],
+      stats: { desired: "4", ready: "4/4" },
+    },
+    {
+      title: "Mỗi Pod một IP",
+      text: "get pods -o wide cho thấy 4 Pod, mỗi Pod có IP riêng. describe deployment ghi lại sự kiện đổi số bản.",
+      focus: ["p1", "p2", "p3", "p4"], dim: ["user", "svc", "dev"],
+      cmd: ["kubectl get pods -o wide", "> …-wp67j   Running   10.244.0.5", "> …-x4k2m   Running   10.244.0.6", "> …-9qzt8   Running   10.244.0.7", "> …-b7nfd   Running   10.244.0.8"],
+    },
+    {
+      title: "Service tự cập nhật danh sách",
+      text: "Service theo dõi Pod qua nhãn, nên cả 4 Pod mới đều tự vào danh sách endpoints. Bạn không phải sửa gì ở Service.",
+      focus: ["svc", "p1", "p2", "p3", "p4"], dim: ["dev", "cp", "user"],
+      cmd: ["kubectl describe services/kubernetes-bootcamp", "> Endpoints: 10.244.0.5:8080,10.244.0.6:8080,10.244.0.7:8080 + 1 more"],
+      flows: [[["svc", "p1", "hs", "endpoint"], ["svc", "p2", "hs", "endpoint"], ["svc", "p3", "hs", "endpoint"], ["svc", "p4", "hs", "endpoint"]]],
+      stats: { ep: "4" },
+    },
+    {
+      title: "Gọi nhiều lần: mỗi lần một Pod",
+      text: "curl liên tục vào Service: dòng “Running on” đổi tên Pod giữa các lần. Service có bộ cân bằng tải sẵn và chỉ gửi tới Pod đang sẵn sàng.",
+      focus: ["user", "svc", "p1", "p2", "p3", "p4"], dim: ["dev", "cp"],
+      cmd: ["curl http://\"$(minikube ip):$NODE_PORT\"", "> Hello Kubernetes bootcamp! | Running on: kubernetes-bootcamp-644c5687f4-wp67j | v=1", "curl http://\"$(minikube ip):$NODE_PORT\"", "> Hello Kubernetes bootcamp! | Running on: kubernetes-bootcamp-644c5687f4-9qzt8 | v=1"],
+      flows: [["user", "svc", "req", "#1"], ["svc", "p1", "req", "#1"], ["user", "svc", "req", "#2"], ["svc", "p3", "req", "#2"], ["user", "svc", "req", "#3"], ["svc", "p2", "req", "#3"]],
+    },
+    {
+      title: "Một Pod chết: tự thay",
+      text: "Pod …x4k2m sập. Service ngừng gửi tới nó ngay. ReplicaSet thấy chỉ còn 3/4 nên tạo Pod thay thế, có tên và IP mới.",
+      focus: ["cp", "svc"], down: ["p2"], dim: ["dev", "user"],
+      flows: [["svc", "p2", "fail", "endpoint"], ["cp", "p2", "req", "Pod thay thế"]],
+      stats: { ready: "3/4", ep: "3" },
+      note: "Đây là “tự chữa lành”: bạn khai báo 4 bản, Kubernetes giữ đúng 4 bản dù Pod hay node gặp sự cố.",
+    },
+    {
+      title: "Giảm về 2 bản",
+      text: "Hết cao điểm thì giảm số bản. ReplicaSet dừng bớt 2 Pod; Service cũng tự bỏ chúng khỏi endpoints. Giảm về 0 nghĩa là dừng hết Pod.",
+      focus: ["dev", "cp", "p1", "p2"], dim: ["p3", "p4", "user"],
+      cmd: ["kubectl scale deployments/kubernetes-bootcamp --replicas=2", "kubectl get pods -o wide", "> 2 Pod Running"],
+      flows: [["dev", "cp", "req", "--replicas=2"], [["cp", "p3", "fail", "dừng"], ["cp", "p4", "fail", "dừng"]]],
+      stats: { desired: "2", ready: "2/2", ep: "2" },
+      note: "Kubernetes cũng có autoscaling tự đổi số bản theo tải (HPA), nằm ngoài phạm vi bài này.",
+    },
+  ],
+  quiz: [
+    { q: "Ai thực sự đếm và giữ đúng số Pod của một Deployment?", step: 1,
+      a: ["ReplicaSet do Deployment tạo ra", "Service", "kubectl", "kubelet trên máy bạn"],
+      explain: "Deployment quản lý ReplicaSet; ReplicaSet tạo hoặc xoá Pod cho đủ số." },
+    { q: "Sau khi scale lên 4 bản, có phải sửa Service không?", step: 4,
+      a: ["Không, Service tự thêm Pod mới vào endpoints nhờ nhãn", "Có, phải thêm IP từng Pod", "Có, phải tạo 4 Service", "Phải xoá Service rồi tạo lại"],
+      explain: "Pod mới mang cùng nhãn nên tự được chọn." },
+    { q: "Một Pod trong 4 bản bị sập. Chuyện gì xảy ra?", step: 6,
+      a: ["Service ngừng gửi tới nó và ReplicaSet tạo Pod thay thế", "Cả Deployment dừng lại", "Không có gì cho tới khi bạn chạy lệnh", "Service gửi lỗi cho người dùng"],
+      explain: "Đây là “tự chữa lành”: luôn giữ đúng số bản đã khai báo." },
+  ],
+});

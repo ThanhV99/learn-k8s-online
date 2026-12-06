@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bộ component · giấy kem + chữ mono</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧩</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="giay-kem.css">
+<style>
+  /* chỉ dùng cho trang trưng bày */
+  .demo { max-width: 980px; margin: 0 auto; padding: 16px 16px 120px; display: grid; gap: 22px; }
+  .demo h2 { margin: 0 0 8px; font-size: 12px; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+  .sw { border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; background: var(--card); font-size: 11px; }
+  .sw i { display: block; height: 34px; border-bottom: 1px solid var(--line-strong); }
+  .sw span { display: block; padding: 4px 6px; }
+  .demo .sidebar { position: static; max-height: none; max-width: 320px; }
+  .demo .stepbar { position: static; background: none; justify-content: flex-start; padding: 0; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#"><span class="brand-mark">🧩</span><span class="brand-name">Bộ <mark>component</mark></span></a>
+  <nav class="tabs"><a class="tab on" href="#">📖 <span>Học</span></a><a class="tab" href="#">✍️ <span>Kiểm tra</span></a></nav>
+  <label class="search"><span aria-hidden="true">⌕</span><input type="search" placeholder="Tìm…"><kbd>Ctrl K</kbd></label>
+  <span class="progress-pill">3/29 bài</span>
+  <button class="icon-btn" id="theme-btn" aria-label="Đổi giao diện sáng / tối">◐</button>
+</header>
+
+<div class="demo">
+  <section>
+    <h2>Màu (đổi theme bằng nút ◐)</h2>
+    <div class="swatches" id="swatches"></div>
+  </section>
+
+  <section>
+    <div class="crumbs">04. Kubernetes cơ bản &nbsp;/&nbsp; <b>Bài 2 / 7</b></div>
+    <div class="lesson-head">
+      <h1>Tiêu đề bài học lớn</h1>
+      <div class="chips"><span class="chip time">⏱ 8 phút</span><span class="chip lvl">▮ Cơ bản</span><span class="chip steps">☰ 7 bước</span></div>
+    </div>
+    <p class="lesson-summary">Tóm tắt một câu: vấn đề và ý chính của bài.</p>
+  </section>
+
+  <section class="stage-card">
+    <div class="stats" id="stats"></div>
+    <div class="stage-scroll"><svg id="stage" viewBox="0 0 800 460" role="img" aria-label="Sơ đồ mẫu"></svg></div>
+    <div class="stage-foot">
+      <div class="legend"><span><i class="dot req"></i>request</span><span><i class="dot res"></i>response</span><span><i class="dot hs"></i>bắt tay / kiểm tra</span></div>
+      <div class="stage-tools"><button class="icon-btn" id="replay" title="Chạy lại">↻</button></div>
+    </div>
+  </section>
+
+  <section class="step-card">
+    <div class="step-top"><b>Server 2 sập</b><span class="muted">Bước 4/6</span></div>
+    <p>Server 2 hết bộ nhớ và không trả lời health check nữa. Sau vài lần thất bại liên tiếp, load balancer gạch nó khỏi danh sách.</p>
+    <pre class="cmd"><span class="ps">$</span> kubectl get pods
+<span class="out">web-0   1/1   Running</span>
+<span class="cmt"># chú thích trong terminal</span></pre>
+    <p class="takeaway">💡 Ghi chú: bài học rút ra hoặc cạm bẫy hay gặp.</p>
+    <p class="takeaway ok"><b>✓ Đúng rồi!</b> Phản hồi khi trả lời đúng.</p>
+    <p class="takeaway bad"><b>✕ Chưa đúng.</b> Phản hồi khi trả lời sai.</p>
+  </section>
+
+  <section>
+    <h2>Nút</h2>
+    <div class="row">
+      <button class="btn">← Lùi</button>
+      <button class="btn go">Tiếp: Bắt tay TCP →</button>
+      <button class="btn go nudge">Tiếp (nudge) →</button>
+      <button class="btn go finish">✓ Xong bài →</button>
+      <button class="btn go" disabled>Câu tiếp →</button>
+      <button class="icon-btn" title="Chạy lại">↻</button>
+      <span class="big-score">86%</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Trắc nghiệm</h2>
+    <div class="quiz-options">
+      <button class="opt"><span class="key">A</span><span class="t">Đáp án bình thường (hover / bấm thử)</span></button>
+      <button class="opt right" disabled><span class="key">B</span><span class="t">Đáp án đúng</span></button>
+      <button class="opt wrong" disabled><span class="key">C</span><span class="t">Đáp án đã chọn sai</span></button>
+      <button class="opt code"><span class="key">D</span><span class="t">kubectl rollout undo deployments/kubernetes-bootcamp</span></button>
+      <button class="opt picked"><span class="key">2</span><span class="t">Bước đã xếp thứ 2 (câu sắp xếp)</span></button>
+    </div>
+    <p class="quiz-review"><a href="#">↩ Xem lại bước 3 trong bài học</a></p>
+  </section>
+
+  <section>
+    <h2>Danh sách bài · mục lục bước</h2>
+    <div class="row" style="align-items:flex-start">
+      <aside class="sidebar">
+        <div class="module">
+          <div class="module-title"><span>Mở rộng hệ thống</span><span>1/2</span></div>
+          <button class="lesson-link on done"><span class="no">✓</span><span><span class="t">Cân bằng tải</span><span class="s">Đang chọn và đã xong.</span></span><span class="score">7/9</span></button>
+          <button class="lesson-link"><span class="no">3</span><span><span class="t">Cache: nhớ tạm cho nhanh</span><span class="s">Bài thường.</span></span></button>
+        </div>
+        <p class="side-note">Tiến độ lưu ngay trên trình duyệt này.</p>
+      </aside>
+      <section class="outline" style="flex:1;margin:0">
+        <h2>Trong bài này</h2>
+        <ol>
+          <li class="seen"><button><span class="n">01</span>Bạn gõ địa chỉ</button></li>
+          <li class="on"><button><span class="n">02</span>Hỏi DNS</button></li>
+          <li><button><span class="n">03</span>Bắt tay TCP</button></li>
+        </ol>
+      </section>
+    </div>
+  </section>
+
+  <section>
+    <h2>Thanh nút dưới cùng</h2>
+    <div class="stepbar"><button class="btn">← Lùi</button><button class="btn go">Tiếp: Hỏi DNS →</button></div>
+  </section>
+</div>
+
+<script>
+/* trang trưng bày: theme, bảng màu, sơ đồ mẫu với gói tin chạy (mã giống references/animation.md) */
+(() => {
+  const $ = s => document.querySelector(s), SVG = "http://www.w3.org/2000/svg", W = 172, H = 62;
+  $("#theme-btn").onclick = () => {
+    const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    document.documentElement.dataset.theme = cur === "dark" ? "light" : "dark";
+  };
+  $("#swatches").innerHTML = ["bg", "card", "sheet", "text", "muted", "line-strong", "ink-edge", "accent", "accent-soft", "pop", "go", "req", "res", "hs", "bad", "bad-soft", "node", "node-on"]
+    .map(v => `<div class="sw"><i style="background:var(--${v})"></i><span>--${v}</span></div>`).join("");
+  $("#stats").innerHTML = [["Server sống", "2/3", true], ["Mỗi server", "1.500 req/s"], ["Cách chia", "Round robin"]]
+    .map(([k, v, f]) => `<div class="stat ${f ? "flash" : ""}"><span class="k">${k}</span><span class="v">${v}</span></div>`).join("");
+
+  const el = (t, a = {}, p) => { const n = document.createElementNS(SVG, t); for (const k in a) n.setAttribute(k, a[k]); if (p) p.appendChild(n); return n; };
+  const nodes = {
+    users: { x: 110, y: 250, icon: "👥", label: "Người dùng", sub: "3.000 req/s", cls: "" },
+    lb: { x: 400, y: 250, icon: "⚖️", label: "Load balancer", sub: "round robin", cls: "on" },
+    s1: { x: 690, y: 110, icon: "🖥️", label: "Server 1", sub: "stateless", cls: "on" },
+    s2: { x: 690, y: 250, icon: "🖥️", label: "Server 2", sub: "đang sập", cls: "down", badge: "!" },
+    s3: { x: 690, y: 390, icon: "🖥️", label: "Server 3", sub: "làm mờ (dim)", cls: "dim" },
+  };
+  const svg = $("#stage");
+  const pat = el("pattern", { id: "grid", width: 28, height: 28, patternUnits: "userSpaceOnUse" }, el("defs", {}, svg));
+  el("path", { d: "M28 0H0V28", fill: "none", stroke: "var(--grid)", "stroke-width": 1 }, pat);
+  el("rect", { width: 800, height: 460, fill: "url(#grid)" }, svg);
+  const edges = el("g", {}, svg);
+  [["users", "lb", "on"], ["lb", "s1", "on"], ["lb", "s2", "on"], ["lb", "s3", "off"]].forEach(([a, b, c]) =>
+    el("line", { class: "edge " + c, x1: nodes[a].x, y1: nodes[a].y, x2: nodes[b].x, y2: nodes[b].y }, edges));
+  const ng = el("g", {}, svg);
+  for (const n of Object.values(nodes)) {
+    const g = el("g", { class: "node " + n.cls, transform: `translate(${n.x - W / 2} ${n.y - H / 2})` }, ng);
+    el("rect", { class: "shadow", x: 3, y: 4, width: W, height: H, rx: 12 }, g);
+    el("rect", { class: "box", width: W, height: H, rx: 12 }, g);
+    el("text", { class: "icon", x: 14, y: 40 }, g).textContent = n.icon;
+    el("text", { class: "label", x: 50, y: 28 }, g).textContent = n.label;
+    el("text", { class: "sub", x: 50, y: 45 }, g).textContent = n.sub;
+    if (n.badge) {
+      const b = el("g", { transform: `translate(${W - 8} -8)` }, g);
+      el("rect", { class: "badge-bg", x: -13, y: -11, width: 26, height: 22, rx: 11 }, b);
+      el("text", { class: "badge", "text-anchor": "middle", y: 4 }, b).textContent = n.badge;
+    }
+  }
+  const layer = el("g", {}, svg);
+  const ease = t => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+  const edgePoint = (A, B, fromA) => {
+    const dx = B.x - A.x, dy = B.y - A.y, t = Math.min((W / 2 + 4) / Math.abs(dx || 1e-9), (H / 2 + 6) / Math.abs(dy || 1e-9));
+    return fromA ? { x: A.x + dx * t, y: A.y + dy * t } : { x: B.x - dx * t, y: B.y - dy * t };
+  };
+  let runToken = 0;
+  const move = ([a, b, type, label], token, keep) => {
+    const A = nodes[a], B = nodes[b], p0 = edgePoint(A, B, true), p1 = edgePoint(A, B, false), stop = type === "fail" ? .62 : 1;
+    const g = el("g", { class: "packet " + type }, layer);
+    el("circle", { r: 8 }, g);
+    const bg = el("rect", { class: "plabel-bg", rx: 6, height: 20, y: -32 }, g);
+    const tx = el("text", { class: "plabel", "text-anchor": "middle", y: -18 }, g);
+    tx.textContent = type === "fail" ? "✕ " + label : label;
+    const w = tx.getComputedTextLength() + 14; bg.setAttribute("width", w); bg.setAttribute("x", -w / 2);
+    return new Promise(res => {
+      const t0 = performance.now();
+      const f = now => {
+        if (token !== runToken) { g.remove(); return res(); }
+        const k = Math.min(1, (now - t0) / 900), t = ease(k) * stop;
+        g.setAttribute("transform", `translate(${p0.x + (p1.x - p0.x) * t} ${p0.y + (p1.y - p0.y) * t})`);
+        if (k < 1) return requestAnimationFrame(f);
+        if (!keep) g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, delay: type === "fail" ? 500 : 250, fill: "forwards" }).finished.then(() => g.remove(), () => g.remove());
+        res();
+      };
+      requestAnimationFrame(f);
+    });
+  };
+  const flows = [[["users", "lb", "req", "GET /"]], [["lb", "s1", "hs", "/health"], ["lb", "s2", "fail", "/health"]], [["s1", "lb", "res", "ổn"]], [["lb", "s1", "req", "GET /"]]];
+  const run = async () => {
+    const token = ++runToken; layer.innerHTML = "";
+    for (const [i, grp] of flows.entries()) {
+      if (token !== runToken) return;
+      await Promise.all(grp.map(f => move(f, token, i === flows.length - 1)));
+      await new Promise(r => setTimeout(r, 120));
+    }
+  };
+  $("#replay").onclick = run;
+  run();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+/* Service có giữ IP người gọi? (k8s-source-ip): sơ đồ, các bước và câu kiểm tra viết tay của bài.
+   Tên, tóm tắt, nhóm bài nằm trong catalog.js. File này chỉ được tải khi mở bài.
+   Dựa theo https://kubernetes.io/docs/tutorials/ (viết lại bằng tiếng Việt, kèm sơ đồ). */
+htbLesson("k8s-source-ip", {
+  nodes: {
+    lb:     { x: 110, y: 110, icon: "⚖️", label: "LB của cloud", sub: "LoadBalancer" },
+    client: { x: 110, y: 390, icon: "👤", label: "Client ngoài", sub: "198.51.100.79" },
+    n1:     { x: 400, y: 110, icon: "🖥️", label: "Node A", sub: "có Pod app" },
+    n2:     { x: 400, y: 390, icon: "🖥️", label: "Node B", sub: "không có Pod" },
+    pod:    { x: 690, y: 110, icon: "🔁", label: "echoserver", sub: "in IP người gọi" },
+    bb:     { x: 690, y: 390, icon: "🧪", label: "Pod busybox", sub: "trong cụm" },
+  },
+  stats: [["kieu", "Kiểu"], ["policy", "Chính sách"], ["seen", "App thấy IP"]],
+  steps: [
+    {
+      title: "App in lại IP người gọi",
+      text: "echoserver trả về client_address là IP mà nó thấy đang gọi mình. Ta dùng nó để xem IP nguồn có bị đổi trên đường đi không.",
+      focus: ["pod"], dim: ["lb", "client", "n1", "n2", "bb"],
+      cmd: ["kubectl create deployment source-ip-app --image=registry.k8s.io/echoserver:1.10"],
+      stats: { kieu: "—", policy: "—", seen: "—" },
+    },
+    {
+      title: "ClusterIP: thấy đúng IP",
+      text: "Trong cụm, kube-proxy (chế độ iptables) chỉ đổi địa chỉ đích (DNAT) từ IP Service sang IP Pod, giữ nguyên địa chỉ nguồn. App thấy đúng IP của Pod busybox, dù hai Pod ở node nào.",
+      focus: ["bb", "pod"], dim: ["lb", "client", "n1", "n2"],
+      cmd: ["kubectl expose deployment source-ip-app --name=clusterip --port=80 --target-port=8080", "# trong Pod busybox:", "wget -qO - 10.0.170.92", "> client_address=10.244.3.8"],
+      flows: [["bb", "pod", "req", "wget ClusterIP"], ["pod", "bb", "res", "IP busybox ✓"]],
+      stats: { kieu: "ClusterIP", policy: "—", seen: "IP Pod gọi ✓" },
+    },
+    {
+      title: "NodePort mặc định: IP bị thay",
+      text: "Gọi NodePort trên Node B. Node B không có Pod nên chuyển tiếp sang Node A, và để gói trả lời quay lại đúng đường, nó thay IP nguồn bằng IP của chính nó (SNAT). App chỉ thấy IP nội bộ.",
+      focus: ["client", "n2", "n1", "pod"], dim: ["lb", "bb"],
+      cmd: ["kubectl expose deployment source-ip-app --name=nodeport --port=80 --target-port=8080 --type=NodePort", "curl <IP node B>:<NodePort>", "> client_address=10.180.1.1"],
+      flows: [["client", "n2", "req", ":NodePort"], ["n2", "n1", "req", "SNAT"], ["n1", "pod", "req", "từ 10.180.1.1"], ["pod", "client", "res", "10.180.1.1 ✗"]],
+      stats: { kieu: "NodePort", policy: "Cluster", seen: "10.180.1.1 ✗" },
+    },
+    {
+      title: "NodePort + Local: giữ IP",
+      text: "externalTrafficPolicy: Local bảo node chỉ chuyển tới Pod nằm ngay trên nó, không vòng sang node khác, nên không cần SNAT. Gọi Node A thì app thấy IP thật; gọi Node B (không có Pod) thì gói bị bỏ.",
+      focus: ["client", "n1", "n2", "pod"], dim: ["lb", "bb"],
+      cmd: ["kubectl patch svc nodeport -p '{\"spec\":{\"externalTrafficPolicy\":\"Local\"}}'", "curl <IP node A>:<NodePort>", "> client_address=198.51.100.79"],
+      flows: [[["client", "n1", "req", ":NodePort"], ["client", "n2", "fail", ":NodePort"]], ["n1", "pod", "req", "giữ IP"], ["pod", "client", "res", "198.51.100.79 ✓"]],
+      stats: { policy: "Local", seen: "198.51.100.79 ✓" },
+    },
+    {
+      title: "LoadBalancer mặc định: lại bị thay",
+      text: "LB của cloud chia đều cho mọi node. Node nào nhận mà không có Pod thì lại chuyển tiếp kèm SNAT, nên app thấy IP của node.",
+      focus: ["client", "lb", "n2", "n1", "pod"], dim: ["bb"],
+      cmd: ["kubectl expose deployment source-ip-app --name=loadbalancer --port=80 --target-port=8080 --type=LoadBalancer", "curl <IP ngoài>", "> client_address=10.240.0.5"],
+      flows: [["client", "lb", "req", "GET"], ["lb", "n2", "req", "GET"], ["n2", "n1", "req", "SNAT"], ["n1", "pod", "req", "GET"], ["pod", "client", "res", "10.240.0.5 ✗"]],
+      stats: { kieu: "LoadBalancer", policy: "Cluster", seen: "10.240.0.5 ✗" },
+    },
+    {
+      title: "LoadBalancer + Local: LB hỏi sức khoẻ",
+      text: "Đặt Local, Kubernetes cấp thêm healthCheckNodePort. LB gọi /healthz ở cổng đó trên từng node: node có Pod trả lời có endpoint, node không có Pod trả lỗi và bị LB bỏ qua (mất khoảng 10 giây). Từ đó traffic chỉ tới Node A và giữ IP thật.",
+      focus: ["client", "lb", "n1", "n2", "pod"], dim: ["bb"],
+      cmd: ["kubectl patch svc loadbalancer -p '{\"spec\":{\"externalTrafficPolicy\":\"Local\"}}'", "curl localhost:32122/healthz   # trên node A", "> 1 Service Endpoints found", "curl <IP ngoài>", "> client_address=198.51.100.79"],
+      flows: [[["lb", "n1", "hs", "/healthz"], ["lb", "n2", "fail", "/healthz"]], ["client", "lb", "req", "GET"], ["lb", "n1", "req", "GET"], ["n1", "pod", "req", "giữ IP"], ["pod", "client", "res", "198.51.100.79 ✓"]],
+      stats: { policy: "Local", seen: "198.51.100.79 ✓" },
+    },
+    {
+      title: "Cái giá phải trả",
+      text: "Local giữ được IP nhưng tải chỉ dồn vào node có Pod: node có 1 Pod và node có 5 Pod có thể nhận lượng traffic như nhau. Không phải nhà cung cấp cloud nào cũng hỗ trợ giữ IP nguồn.",
+      focus: ["n1", "n2"], dim: ["bb"],
+      cmd: ["kubectl delete svc -l app=source-ip-app", "kubectl delete deployment source-ip-app"],
+      note: "Cần IP thật mà không muốn dùng Local? Một số LB truyền IP qua header (X-Forwarded-For) hoặc PROXY protocol.",
+    },
+  ],
+  quiz: [
+    { q: "Vì sao NodePort mặc định làm app thấy IP nội bộ thay vì IP client?", step: 3,
+      a: ["Node chuyển tiếp sang node khác và thay IP nguồn (SNAT)", "Client dùng VPN", "App đọc sai header", "DNS trả về sai IP"],
+      explain: "SNAT để gói trả lời quay lại đúng đường." },
+    { q: "externalTrafficPolicy: Local giữ IP thật bằng cách nào?", step: 4,
+      a: ["Chỉ chuyển tới Pod trên chính node đó, không vòng sang node khác", "Mã hoá IP trong header", "Tắt kube-proxy", "Dùng IPv6"],
+      explain: "Không vòng sang node khác thì không cần SNAT." },
+    { q: "Nhược điểm của Local là gì?", step: 7,
+      a: ["Tải có thể lệch: node ít Pod và nhiều Pod nhận traffic như nhau", "Không còn gọi được từ ngoài", "App không thấy IP nữa", "Phải tắt health check"],
+      explain: "LB chia đều theo node chứ không theo số Pod." },
+  ],
+});

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: mang-may-tinh-2-bai
+expected_outcome: |
+  Một site tĩnh tiếng Việt có 2 bài (TCP handshake, DNS resolution) với sơ đồ gói tin chạy từng bước và phần kiểm tra, đúng style giấy kem + chữ mono của skill.

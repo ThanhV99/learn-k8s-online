@@ -1,0 +1,86 @@
+/* Triển khai app bằng Deployment (k8s-deployment): sơ đồ, các bước và câu kiểm tra viết tay của bài.
+   Tên, tóm tắt, nhóm bài nằm trong catalog.js. File này chỉ được tải khi mở bài.
+   Dựa theo https://kubernetes.io/docs/tutorials/ (viết lại bằng tiếng Việt, kèm sơ đồ). */
+htbLesson("k8s-deployment", {
+  nodes: {
+    dev:      { x: 110, y: 110, icon: "💻", label: "kubectl", sub: "máy bạn" },
+    proxy:    { x: 110, y: 370, icon: "🚪", label: "kubectl proxy", sub: "localhost:8001" },
+    cp:       { x: 400, y: 240, icon: "🧠", label: "Control plane", sub: "Kubernetes API" },
+    registry: { x: 690, y: 110, icon: "📚", label: "Registry", sub: "gcr.io" },
+    node:     { x: 690, y: 240, icon: "🖥️", label: "Node minikube", sub: "kubelet" },
+    pod:      { x: 690, y: 390, icon: "📦", label: "Pod bootcamp", sub: "app · cổng 8080" },
+  },
+  stats: [["ready", "READY"], ["node", "Node"], ["img", "Image"]],
+  steps: [
+    {
+      title: "Kiểm tra kubectl và cụm",
+      text: "Trước khi triển khai, xem kubectl có nói chuyện được với cụm không và cụm có node nào sẵn sàng.",
+      focus: ["dev", "cp"], dim: ["proxy", "registry", "node", "pod"],
+      cmd: ["kubectl version", "kubectl get nodes", "> minikube   Ready"],
+      flows: [["dev", "cp", "req", "get nodes"], ["cp", "dev", "res", "1 node Ready"]],
+      stats: { ready: "—", node: "1", img: "—" },
+    },
+    {
+      title: "Tạo Deployment",
+      text: "Deployment là bản khai báo: chạy image nào, bao nhiêu bản. Bạn gửi nó cho control plane; từ giờ control plane có trách nhiệm biến khai báo thành sự thật.",
+      focus: ["dev", "cp"], dim: ["proxy", "registry", "node", "pod"],
+      cmd: ["kubectl create deployment kubernetes-bootcamp \\", "    --image=gcr.io/google-samples/kubernetes-bootcamp:v1"],
+      flows: [["dev", "cp", "req", "create deployment"]],
+      stats: { ready: "0/1", img: "bootcamp:v1" },
+      note: "Bạn mô tả trạng thái mong muốn, không ra lệnh từng bước. Kubernetes liên tục so sánh “mong muốn” với “thực tế” rồi tự sửa chênh lệch.",
+    },
+    {
+      title: "Chọn node phù hợp",
+      text: "Control plane tìm node còn đủ tài nguyên và giao cho kubelet ở đó việc chạy một bản của app. Cụm minikube chỉ có 1 node nên chọn ngay.",
+      focus: ["cp", "node"], dim: ["dev", "proxy", "registry", "pod"],
+      flows: [["cp", "node", "req", "chạy 1 bản"]],
+    },
+    {
+      title: "Kéo image về node",
+      text: "Node chưa có image nên kéo từ registry. Lần sau trên cùng node thì dùng luôn bản đã có.",
+      focus: ["node", "registry"], dim: ["dev", "proxy", "pod"],
+      flows: [["node", "registry", "req", "pull :v1"], ["registry", "node", "res", "image"]],
+    },
+    {
+      title: "Pod chạy",
+      text: "Kubelet dựng Pod, đơn vị nhỏ nhất Kubernetes quản lý, bên trong là container app. Deployment báo đã đủ 1/1.",
+      focus: ["node", "pod", "cp"], dim: ["dev", "proxy", "registry"],
+      cmd: ["kubectl get deployments", "> NAME                  READY   UP-TO-DATE   AVAILABLE", "> kubernetes-bootcamp   1/1     1            1"],
+      flows: [["node", "pod", "req", "khởi động"], ["node", "cp", "res", "Pod Running"]],
+      stats: { ready: "1/1" },
+      badges: { pod: "v1" },
+    },
+    {
+      title: "Pod nằm trong mạng riêng",
+      text: "Pod có IP trong mạng nội bộ của cụm, từ máy bạn không gọi thẳng vào được. Muốn mở cho bên ngoài cần Service (bài 4). Tạm thời có thể đi đường vòng qua API.",
+      focus: ["dev", "pod"], dim: ["proxy", "registry", "node", "cp"],
+    },
+    {
+      title: "Đi vòng qua kubectl proxy",
+      text: "kubectl proxy mở cổng 8001 trên máy bạn, chuyển tiếp vào Kubernetes API. API có đường dẫn để chuyển tiếp tiếp tới cổng 8080 của Pod.",
+      focus: ["proxy", "cp", "pod"], dim: ["registry", "node"],
+      cmd: [
+        "# cửa sổ terminal thứ 2:",
+        "kubectl proxy",
+        "# cửa sổ thứ 1: lấy tên Pod rồi gọi vào nó",
+        "export POD_NAME=$(kubectl get pods -o go-template --template '{{range .items}}{{.metadata.name}}{{\"\\n\"}}{{end}}')",
+        "curl http://localhost:8001/api/v1/namespaces/default/pods/$POD_NAME:8080/proxy/",
+        "> Hello Kubernetes bootcamp! | Running on: kubernetes-bootcamp-… | v=1",
+      ],
+      flows: [["dev", "proxy", "req", "curl :8001"], ["proxy", "cp", "req", "/pods/…/proxy"], ["cp", "pod", "req", ":8080"],
+              ["pod", "cp", "res", "Hello!"], ["cp", "proxy", "res", "Hello!"], ["proxy", "dev", "res", "Hello!"]],
+      note: "Proxy chỉ để thử khi học. Cách đúng để mở app ra ngoài là Service.",
+    },
+  ],
+  quiz: [
+    { q: "Tạo Deployment nghĩa là bạn làm gì?", step: 2,
+      a: ["Khai báo trạng thái mong muốn; Kubernetes tự biến nó thành sự thật", "Tự SSH vào node chạy container", "Viết script khởi động lại app", "Mua thêm server"],
+      explain: "Kubernetes liên tục so “mong muốn” với “thực tế” và sửa chênh lệch." },
+    { q: "Pod là gì?", step: 5,
+      a: ["Đơn vị nhỏ nhất Kubernetes quản lý, chứa một hoặc vài container", "Một máy chủ vật lý", "Một file cấu hình YAML", "Tên khác của Deployment"],
+      explain: "Deployment tạo Pod; Pod chứa container app." },
+    { q: "Vì sao từ máy bạn không gọi thẳng được vào IP của Pod?", step: 6,
+      a: ["Pod nằm trong mạng riêng của cụm", "Pod chưa có IP", "kubectl chặn mọi kết nối", "App chưa chạy"],
+      explain: "Cần Service (hoặc tạm thời kubectl proxy) để vào được Pod." },
+  ],
+});

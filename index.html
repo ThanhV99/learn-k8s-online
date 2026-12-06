@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>learn-k8s-online</title>
+<meta name="description" content="Học Kubernetes và thiết kế hệ thống bằng sơ đồ động, từng bước một, bằng tiếng Việt.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧩</text></svg>">
+<!-- tải sẵn 2 file font chắc chắn dùng (chữ Latin + dấu tiếng Việt), không phải đợi đọc xong CSS mới biết -->
+<link rel="preload" href="fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/jetbrains-mono-vietnamese.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <button class="icon-btn menu-btn" id="menu-btn" aria-label="Mở danh sách bài">☰</button>
+  <a class="brand" href="#/" aria-label="Trang đầu: chọn chủ đề">
+    <span class="brand-mark">🧩</span><span class="brand-name">learn-k8s-<mark>online</mark></span>
+  </a>
+  <nav class="tabs" aria-label="Chế độ">
+    <a class="tab on" id="tab-learn" href="#/">📖 <span>Học</span></a>
+    <a class="tab" id="tab-quiz" href="#/kiem-tra">✍️ <span>Kiểm tra</span></a>
+  </nav>
+  <label class="search">
+    <span aria-hidden="true">⌕</span>
+    <input id="search" type="search" placeholder="Tìm bài học…" autocomplete="off">
+    <kbd>Ctrl K</kbd>
+  </label>
+  <span class="progress-pill" id="progress-pill" title="Số bài đã học xong">0/0 bài</span>
+  <button class="icon-btn" id="theme-btn" aria-label="Đổi giao diện sáng / tối">◐</button>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <nav id="lesson-nav" aria-label="Danh sách bài học"></nav>
+    <p class="side-note">Tiến độ lưu ngay trên trình duyệt này.</p>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <main id="main">
+    <!-- trang chọn chủ đề (#/) và trang một chủ đề (#/chu-de/<id>): app.js vẽ vào đây -->
+    <div class="browse" id="browse" aria-live="polite"></div>
+
+    <div class="lesson-view" id="lesson-view">
+    <div class="crumbs" id="crumbs"></div>
+    <div class="lesson-head">
+      <h1 id="lesson-title"></h1>
+      <div class="chips" id="lesson-chips"></div>
+    </div>
+    <p class="lesson-summary" id="lesson-summary"></p>
+
+    <section class="stage-card">
+      <div class="stats" id="stats"></div>
+      <div class="stage-scroll"><svg id="stage" viewBox="0 0 800 460" role="img" aria-label="Sơ đồ bài học"></svg></div>
+      <div class="stage-foot">
+        <div class="legend">
+          <span><i class="dot req"></i>request</span>
+          <span><i class="dot res"></i>response</span>
+          <span><i class="dot hs"></i>bắt tay / kiểm tra</span>
+        </div>
+        <div class="stage-tools learn-only">
+          <button class="icon-btn" id="replay-btn" title="Chạy lại bước này (R)">↻</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="step-card quiz-card quiz-only" aria-live="polite">
+      <div class="step-top"><b id="quiz-title"></b><span class="muted" id="quiz-count"></span></div>
+      <p id="quiz-prompt"></p>
+      <div class="quiz-options" id="quiz-options"></div>
+      <p class="takeaway hidden" id="quiz-feedback"></p>
+      <p class="quiz-review" id="quiz-review"></p>
+    </section>
+
+    <section class="step-card learn-only" aria-live="polite">
+      <div class="step-top"><b id="step-title"></b><span class="muted" id="step-count"></span></div>
+      <p id="step-text"></p>
+      <pre class="cmd hidden" id="step-cmd" aria-label="Lệnh chạy ở bước này"></pre>
+      <p class="takeaway hidden" id="step-note"></p>
+    </section>
+
+    <section class="outline learn-only">
+      <h2>Trong bài này</h2>
+      <ol id="step-list"></ol>
+    </section>
+    </div>
+  </main>
+</div>
+
+<footer class="stepbar">
+  <button class="btn" id="back-btn">← Lùi</button>
+  <button class="btn go" id="next-btn">Tiếp →</button>
+</footer>
+
+<!-- catalog.js: danh mục bài (nhẹ). Nội dung từng bài ở lessons/<id>.js, app.js tải khi mở bài -->
+<script src="catalog.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

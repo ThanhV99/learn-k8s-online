@@ -1,0 +1,85 @@
+/* Mở app ra ngoài bằng Service (k8s-service): sơ đồ, các bước và câu kiểm tra viết tay của bài.
+   Tên, tóm tắt, nhóm bài nằm trong catalog.js. File này chỉ được tải khi mở bài.
+   Dựa theo https://kubernetes.io/docs/tutorials/ (viết lại bằng tiếng Việt, kèm sơ đồ). */
+htbLesson("k8s-service", {
+  nodes: {
+    dev:   { x: 110, y: 110, icon: "💻", label: "kubectl", sub: "máy bạn" },
+    cp:    { x: 400, y: 110, icon: "🧠", label: "Control plane", sub: "Kubernetes API" },
+    user:  { x: 110, y: 330, icon: "🌍", label: "Bên ngoài", sub: "curl, trình duyệt" },
+    svc:   { x: 400, y: 330, icon: "🔀", label: "Service", sub: "NodePort" },
+    pod:   { x: 690, y: 190, icon: "📦", label: "Pod bootcamp", sub: "nhãn app khớp" },
+    other: { x: 690, y: 400, icon: "📦", label: "Pod khác", sub: "app=redis" },
+  },
+  stats: [["loai", "Loại Service"], ["port", "Cổng"], ["ep", "Endpoints"]],
+  steps: [
+    {
+      title: "Không gọi thẳng vào Pod được",
+      text: "IP của Pod chỉ dùng được bên trong cụm. Hơn nữa Pod có thể chết và được thay bằng Pod mới với IP khác, nên kể cả bên trong cũng không nên nhớ IP Pod.",
+      focus: ["user", "pod"], dim: ["dev", "cp", "svc", "other"],
+      flows: [["user", "pod", "fail", "10.244.0.5:8080"]],
+      stats: { loai: "—", port: "—", ep: "—" },
+    },
+    {
+      title: "Tạo Service kiểu NodePort",
+      text: "Service là một lớp trừu tượng: “nhóm Pod này, và cách để tới chúng”. expose tạo Service cho Deployment, mở cổng 8080 và gán thêm một cổng NodePort trên node.",
+      focus: ["dev", "cp", "svc"], dim: ["user", "other"],
+      cmd: ["kubectl expose deployment/kubernetes-bootcamp --type=\"NodePort\" --port 8080", "kubectl get services", "> kubernetes-bootcamp   NodePort   10.96.…   8080:3xxxx/TCP"],
+      flows: [["dev", "cp", "req", "expose NodePort"], ["cp", "svc", "req", "tạo Service"]],
+      stats: { loai: "NodePort", port: "8080 → 3xxxx" },
+    },
+    {
+      title: "Service tìm Pod bằng nhãn",
+      text: "Service không nhớ IP Pod mà dùng bộ chọn nhãn (selector) app=kubernetes-bootcamp. Pod nào mang nhãn khớp thì được đưa vào danh sách endpoints; Pod khác bị bỏ qua.",
+      focus: ["svc", "pod", "other"], dim: ["dev", "cp", "user"],
+      cmd: ["kubectl describe services/kubernetes-bootcamp", "> Selector:   app=kubernetes-bootcamp", "> Endpoints:  10.244.0.5:8080"],
+      flows: [[["svc", "pod", "hs", "app=bootcamp?"], ["svc", "other", "fail", "app=bootcamp?"]], [["pod", "svc", "res", "khớp"]]],
+      stats: { ep: "1 Pod" },
+    },
+    {
+      title: "Gọi app từ bên ngoài",
+      text: "Lấy số NodePort, rồi gọi vào IP của node minikube ở cổng đó. Service chuyển request tới Pod có nhãn khớp.",
+      focus: ["user", "svc", "pod"], dim: ["dev", "cp", "other"],
+      cmd: [
+        "export NODE_PORT=\"$(kubectl get services/kubernetes-bootcamp -o go-template='{{(index .spec.ports 0).nodePort}}')\"",
+        "curl http://\"$(minikube ip):$NODE_PORT\"",
+        "> Hello Kubernetes bootcamp! | Running on: kubernetes-bootcamp-… | v=1",
+      ],
+      flows: [["user", "svc", "req", "minikube-ip:NodePort"], ["svc", "pod", "req", ":8080"], ["pod", "svc", "res", "Hello!"], ["svc", "user", "res", "Hello!"]],
+      note: "Dùng minikube với driver Docker Desktop: chạy minikube service kubernetes-bootcamp --url ở cửa sổ khác và curl địa chỉ nó in ra.",
+    },
+    {
+      title: "Bốn loại Service",
+      text: "ClusterIP (mặc định): chỉ gọi được trong cụm. NodePort: thêm cùng một cổng trên mỗi node, gọi bằng IP-node:cổng. LoadBalancer: thêm bộ cân bằng tải ngoài với IP cố định (trên cloud hỗ trợ). ExternalName: trả về một tên miền (bản ghi CNAME), không chuyển tiếp gì.",
+      focus: ["svc"], dim: ["dev", "cp", "other"],
+      note: "Mỗi loại bao loại trước: NodePort cũng có ClusterIP, LoadBalancer cũng có NodePort.",
+    },
+    {
+      title: "Nhãn để phân loại và lọc",
+      text: "Nhãn là cặp khoá/giá trị gắn lên bất kỳ đối tượng nào, lúc tạo hay sau này. Deployment tự gắn app=kubernetes-bootcamp; bạn có thể thêm nhãn riêng, vd version=v1, rồi lọc bằng -l.",
+      focus: ["dev", "cp", "pod"], dim: ["user", "svc", "other"],
+      cmd: ["kubectl get pods -l app=kubernetes-bootcamp", "kubectl label pods \"$POD_NAME\" version=v1", "kubectl get pods -l version=v1"],
+      flows: [["dev", "cp", "req", "label version=v1"], ["cp", "pod", "req", "+ version=v1"]],
+      badges: { pod: "v1" },
+    },
+    {
+      title: "Xoá Service: app vẫn chạy",
+      text: "Xoá Service thì bên ngoài không gọi vào được nữa, nhưng Pod vẫn sống vì Deployment vẫn giữ nó. Từ trong container, curl localhost:8080 vẫn trả lời.",
+      focus: ["user", "pod"], down: ["svc"], dim: ["other"],
+      cmd: ["kubectl delete service -l app=kubernetes-bootcamp", "curl http://\"$(minikube ip):$NODE_PORT\"", "> curl: (7) Failed to connect", "kubectl exec -ti $POD_NAME -- curl http://localhost:8080", "> Hello Kubernetes bootcamp! | … | v=1"],
+      flows: [["dev", "cp", "req", "delete service"], ["user", "svc", "fail", "NodePort"]],
+      stats: { loai: "—", port: "—", ep: "—" },
+      note: "Muốn dừng hẳn app thì phải xoá Deployment.",
+    },
+  ],
+  quiz: [
+    { q: "Service tìm Pod cần chuyển request tới bằng cách nào?", step: 3,
+      a: ["Bộ chọn nhãn (label selector)", "Danh sách IP Pod ghi cứng", "Tên Pod", "Thứ tự tạo Pod"],
+      explain: "Pod nào mang nhãn khớp selector thì vào danh sách endpoints." },
+    { q: "Loại Service mặc định, chỉ gọi được bên trong cụm, là loại nào?", step: 5,
+      a: ["ClusterIP", "NodePort", "LoadBalancer", "ExternalName"],
+      explain: "NodePort và LoadBalancer mở rộng thêm từ ClusterIP để gọi được từ ngoài." },
+    { q: "Xoá Service thì app trong Pod ra sao?", step: 7,
+      a: ["Vẫn chạy, chỉ không gọi được từ ngoài nữa", "Bị xoá theo", "Bị khởi động lại", "Chuyển sang node khác"],
+      explain: "Deployment vẫn giữ Pod; muốn dừng hẳn phải xoá Deployment." },
+  ],
+});

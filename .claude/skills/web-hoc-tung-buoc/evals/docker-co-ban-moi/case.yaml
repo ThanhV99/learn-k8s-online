@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: docker-co-ban-moi
+expected_outcome: |
+  Một site tĩnh tiếng Việt (index.html + css + js, không build) có 3 bài Docker, sơ đồ SVG với gói tin chạy theo bước, tab/phần kiểm tra, giao diện giấy kem + chữ mono.

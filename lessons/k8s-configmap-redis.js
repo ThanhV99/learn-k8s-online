@@ -1,0 +1,82 @@
+/* Cấu hình Redis bằng ConfigMap (k8s-configmap-redis): sơ đồ, các bước và câu kiểm tra viết tay của bài.
+   Tên, tóm tắt, nhóm bài nằm trong catalog.js. File này chỉ được tải khi mở bài.
+   Dựa theo https://kubernetes.io/docs/tutorials/ (viết lại bằng tiếng Việt, kèm sơ đồ). */
+htbLesson("k8s-configmap-redis", {
+  nodes: {
+    dev: { x: 110, y: 110, icon: "💻", label: "kubectl", sub: "máy bạn" },
+    cp:  { x: 400, y: 110, icon: "🧠", label: "Control plane", sub: "Kubernetes API" },
+    cm:  { x: 110, y: 390, icon: "🗂️", label: "ConfigMap", sub: "redis-config" },
+    vol: { x: 400, y: 390, icon: "📄", label: "Volume config", sub: "redis.conf" },
+    pod: { x: 690, y: 250, icon: "🧰", label: "Pod redis", sub: "redis 8 · :6379" },
+  },
+  stats: [["mem", "maxmemory"], ["policy", "maxmemory-policy"], ["cm", "ConfigMap"]],
+  steps: [
+    {
+      title: "ConfigMap: cấu hình nằm ngoài image",
+      text: "Cùng một image Redis, môi trường khác cần cấu hình khác. ConfigMap lưu cấu hình dạng khoá/giá trị trong cụm. Ở đây khoá redis-config chứa nội dung file redis.conf, lúc đầu để rỗng.",
+      focus: ["dev", "cp", "cm"], dim: ["vol", "pod"],
+      cmd: ["kubectl apply -f example-redis-config.yaml", "# data:", "#   redis-config: \"\""],
+      flows: [["dev", "cp", "req", "apply ConfigMap"], ["cp", "cm", "req", "lưu"]],
+      stats: { mem: "—", policy: "—", cm: "rỗng" },
+    },
+    {
+      title: "Gắn ConfigMap vào Pod thành file",
+      text: "Pod redis khai báo volume config lấy từ ConfigMap: khoá redis-config thành file redis.conf trong thư mục /redis-master. Container chạy redis-server /redis-master/redis.conf.",
+      focus: ["cp", "cm", "vol", "pod"], dim: ["dev"],
+      cmd: ["kubectl apply -f https://raw.githubusercontent.com/kubernetes/website/main/content/en/examples/pods/config/redis-pod.yaml"],
+      flows: [["cp", "pod", "req", "tạo Pod"], ["cm", "vol", "req", "→ redis.conf"], ["vol", "pod", "res", "đọc lúc khởi động"]],
+    },
+    {
+      title: "Xem cấu hình đang chạy",
+      text: "Vào redis-cli trong Pod. File cấu hình rỗng nên Redis dùng mặc định: không giới hạn bộ nhớ, đầy thì báo lỗi chứ không xoá gì.",
+      focus: ["dev", "pod"], dim: ["cm", "vol", "cp"],
+      cmd: ["kubectl exec -it pod/redis -- redis-cli", "CONFIG GET maxmemory", "> 0", "CONFIG GET maxmemory-policy", "> noeviction"],
+      flows: [["dev", "pod", "req", "CONFIG GET"], ["pod", "dev", "res", "0 · noeviction"]],
+      stats: { mem: "0", policy: "noeviction" },
+    },
+    {
+      title: "Sửa ConfigMap",
+      text: "Đặt giới hạn 2 MB và khi đầy thì xoá khoá ít dùng nhất (allkeys-lru), rồi apply lại ConfigMap.",
+      focus: ["dev", "cp", "cm"], dim: ["vol", "pod"],
+      cmd: ["# redis-config: |", "#   maxmemory 2mb", "#   maxmemory-policy allkeys-lru", "kubectl apply -f example-redis-config.yaml"],
+      flows: [["dev", "cp", "req", "apply"], ["cp", "cm", "req", "cập nhật"]],
+      stats: { cm: "2mb · allkeys-lru" },
+      badges: { cm: "mới" },
+    },
+    {
+      title: "Pod chưa thấy thay đổi",
+      text: "Hỏi lại Redis: vẫn là 0 và noeviction. Redis chỉ đọc file cấu hình một lần lúc khởi động.",
+      focus: ["dev", "pod"], dim: ["cp", "vol"],
+      cmd: ["kubectl exec -it pod/redis -- redis-cli CONFIG GET maxmemory", "> 0"],
+      flows: [["dev", "pod", "req", "CONFIG GET"], ["pod", "dev", "fail", "vẫn 0"]],
+      note: "Nhiều app chỉ đọc cấu hình khi khởi động. Đổi ConfigMap xong thường phải khởi động lại Pod.",
+    },
+    {
+      title: "Tạo lại Pod",
+      text: "Xoá Pod rồi tạo lại. Redis khởi động, đọc redis.conf mới từ ConfigMap.",
+      focus: ["cp", "cm", "vol", "pod"], dim: ["dev"],
+      cmd: ["kubectl delete pod redis", "kubectl apply -f …/redis-pod.yaml", "kubectl exec -it pod/redis -- redis-cli CONFIG GET maxmemory", "> 2097152", "kubectl exec -it pod/redis -- redis-cli CONFIG GET maxmemory-policy", "> allkeys-lru"],
+      flows: [["cp", "pod", "fail", "xoá"], ["cp", "pod", "req", "tạo lại"], ["cm", "vol", "req", "redis.conf mới"], ["vol", "pod", "res", "đọc"]],
+      stats: { mem: "2097152 (2 MB)", policy: "allkeys-lru" },
+      badges: { cm: "" },
+    },
+    {
+      title: "Dọn dẹp",
+      text: "Xoá Pod và ConfigMap.",
+      focus: ["dev", "cp"], down: ["pod"], dim: ["cm", "vol"],
+      cmd: ["kubectl delete pod/redis configmap/example-redis-config"],
+      flows: [["dev", "cp", "req", "delete"]],
+    },
+  ],
+  quiz: [
+    { q: "ConfigMap dùng để làm gì?", step: 1,
+      a: ["Lưu cấu hình tách khỏi image, gắn vào Pod khi chạy", "Lưu mật khẩu đã mã hoá", "Lưu dữ liệu database lâu dài", "Định nghĩa số bản Pod"],
+      explain: "Cùng image dùng được cho nhiều môi trường với cấu hình khác nhau. Mật khẩu nên để trong Secret." },
+    { q: "Sửa ConfigMap xong, Redis vẫn báo maxmemory = 0. Vì sao?", step: 5,
+      a: ["Redis chỉ đọc file cấu hình lúc khởi động", "ConfigMap chưa được lưu", "Pod gắn sai volume", "Redis không hỗ trợ maxmemory"],
+      explain: "Phải tạo lại Pod để Redis đọc cấu hình mới." },
+    { q: "Khoá redis-config trong ConfigMap xuất hiện trong container dưới dạng gì?", step: 2,
+      a: ["File redis.conf trong thư mục gắn volume", "Biến môi trường REDIS_CONFIG", "Tham số dòng lệnh", "Một Secret"],
+      explain: "Volume từ ConfigMap biến mỗi khoá (qua items) thành một file." },
+  ],
+});

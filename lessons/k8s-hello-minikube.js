@@ -1,0 +1,83 @@
+/* Hello Minikube: chạy thử nhanh (k8s-hello-minikube): sơ đồ, các bước và câu kiểm tra viết tay của bài.
+   Tên, tóm tắt, nhóm bài nằm trong catalog.js. File này chỉ được tải khi mở bài.
+   Dựa theo https://kubernetes.io/docs/tutorials/ (viết lại bằng tiếng Việt, kèm sơ đồ). */
+htbLesson("k8s-hello-minikube", {
+  nodes: {
+    dev:     { x: 110, y: 110, icon: "💻", label: "kubectl", sub: "máy bạn" },
+    dash:    { x: 110, y: 390, icon: "📊", label: "Dashboard", sub: "giao diện web" },
+    cp:      { x: 400, y: 110, icon: "🧠", label: "Control plane", sub: "minikube" },
+    metrics: { x: 400, y: 390, icon: "📏", label: "metrics-server", sub: "add-on" },
+    pod:     { x: 690, y: 110, icon: "📦", label: "Pod hello-node", sub: "agnhost · :8080" },
+    svc:     { x: 690, y: 390, icon: "🔀", label: "Service", sub: "LoadBalancer" },
+  },
+  stats: [["ready", "READY"], ["svc", "Service"], ["top", "CPU · RAM"]],
+  steps: [
+    {
+      title: "Bật cụm và dashboard",
+      text: "minikube start dựng cụm 1 node vừa làm control plane vừa chạy app. minikube dashboard mở giao diện web để xem cụm bằng chuột thay vì gõ lệnh.",
+      focus: ["dev", "cp", "dash"], dim: ["pod", "svc", "metrics"],
+      cmd: ["minikube start", "# cửa sổ khác:", "minikube dashboard --url"],
+      flows: [["dev", "cp", "req", "minikube start"], ["dash", "cp", "req", "đọc trạng thái"], ["cp", "dash", "res", "cụm, Pod, log"]],
+      stats: { ready: "—", svc: "—", top: "—" },
+    },
+    {
+      title: "Tạo Deployment hello-node",
+      text: "Một lệnh tạo Deployment chạy image agnhost, lệnh netexec mở web server ở cổng 8080. Deployment theo dõi Pod và khởi động lại container nếu nó dừng.",
+      focus: ["dev", "cp", "pod"], dim: ["dash", "svc", "metrics"],
+      cmd: ["kubectl create deployment hello-node \\", "    --image=registry.k8s.io/e2e-test-images/agnhost:2.53 \\", "    -- /agnhost netexec --http-port=8080", "kubectl get deployments", "> hello-node   1/1   1   1"],
+      flows: [["dev", "cp", "req", "create deployment"], ["cp", "pod", "req", "tạo Pod"], ["pod", "cp", "res", "Running"]],
+      stats: { ready: "1/1" },
+    },
+    {
+      title: "Xem sự kiện và log",
+      text: "get pods, get events để biết chuyện gì đã xảy ra; config view để xem kubectl đang nối tới cụm nào; logs để đọc những gì app in ra.",
+      focus: ["dev", "cp", "pod"], dim: ["dash", "svc", "metrics"],
+      cmd: ["kubectl get events", "kubectl config view", "kubectl logs hello-node-…", "> Started HTTP server on port 8080", "> Started UDP server on port 8081"],
+      flows: [["dev", "cp", "req", "logs"], ["cp", "pod", "req", "logs"], ["pod", "cp", "res", "stdout"], ["cp", "dev", "res", "stdout"]],
+    },
+    {
+      title: "Mở ra ngoài bằng Service",
+      text: "Pod chỉ gọi được trong mạng của cụm. expose với --type=LoadBalancer tạo Service cho phép gọi từ ngoài vào.",
+      focus: ["dev", "cp", "svc"], dim: ["dash", "metrics"],
+      cmd: ["kubectl expose deployment hello-node --type=LoadBalancer --port=8080", "kubectl get services", "> hello-node   LoadBalancer   10.108.144.78   <pending>   8080:30369/TCP"],
+      flows: [["dev", "cp", "req", "expose"], ["cp", "svc", "req", "tạo Service"]],
+      stats: { svc: "LoadBalancer" },
+      note: "Trên cloud, LoadBalancer được cấp IP ngoài. Trên minikube cột EXTERNAL-IP cứ để <pending>, nên dùng minikube service để mở.",
+    },
+    {
+      title: "Gọi thử app",
+      text: "minikube service hello-node mở trình duyệt tới đúng địa chỉ Service; request đi qua Service tới Pod.",
+      focus: ["dev", "svc", "pod"], dim: ["dash", "cp", "metrics"],
+      cmd: ["minikube service hello-node"],
+      flows: [["dev", "svc", "req", "GET /"], ["svc", "pod", "req", ":8080"], ["pod", "svc", "res", "200 OK"], ["svc", "dev", "res", "200 OK"]],
+    },
+    {
+      title: "Bật add-on đo tài nguyên",
+      text: "minikube có sẵn nhiều add-on. Bật metrics-server thì kubectl top xem được CPU và RAM từng Pod đang dùng.",
+      focus: ["metrics", "pod", "cp", "dev"], dim: ["dash", "svc"],
+      cmd: ["minikube addons list", "minikube addons enable metrics-server", "kubectl top pods", "> hello-node-…   1m   6Mi"],
+      flows: [["metrics", "pod", "hs", "đo"], ["metrics", "cp", "res", "số liệu"], ["cp", "dev", "res", "1m · 6Mi"]],
+      stats: { top: "1m · 6Mi" },
+    },
+    {
+      title: "Dọn dẹp",
+      text: "Xoá Service, xoá Deployment, tắt add-on và dừng máy ảo. minikube delete xoá hẳn cụm nếu không dùng nữa.",
+      focus: ["dev", "cp"], down: ["pod", "svc"], dim: ["dash", "metrics"],
+      cmd: ["kubectl delete service hello-node", "kubectl delete deployment hello-node", "minikube addons disable metrics-server", "minikube stop"],
+      flows: [["dev", "cp", "req", "delete"], [["cp", "svc", "fail", "xoá"], ["cp", "pod", "fail", "xoá"]]],
+      stats: { ready: "—", svc: "—", top: "—" },
+      note: "Image agnhost có endpoint /shell chạy lệnh tuỳ ý. Chỉ dùng để học, đừng mở nó ra Internet.",
+    },
+  ],
+  quiz: [
+    { q: "Vì sao trên minikube cột EXTERNAL-IP của Service LoadBalancer cứ <pending>?", step: 4,
+      a: ["Không có cloud để cấp IP ngoài; dùng minikube service thay thế", "Service bị lỗi cấu hình", "Pod chưa chạy", "Thiếu quyền admin"],
+      explain: "LoadBalancer cần nhà cung cấp cloud dựng bộ cân bằng tải." },
+    { q: "Muốn kubectl top pods hiện CPU/RAM, cần bật gì trên minikube?", step: 6,
+      a: ["Add-on metrics-server", "Dashboard", "Ingress", "Một Service NodePort"],
+      explain: "metrics-server thu số liệu tài nguyên từ các node." },
+    { q: "Vì sao không nên mở app agnhost của bài này ra Internet?", step: 7,
+      a: ["Nó có endpoint /shell chạy lệnh tuỳ ý", "Nó quá chậm", "Nó tốn nhiều RAM", "Nó không có giao diện"],
+      explain: "Chỉ dùng để học trong cụm của bạn." },
+  ],
+});
