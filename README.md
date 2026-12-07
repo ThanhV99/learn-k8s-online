@@ -3,6 +3,8 @@
 Học Kubernetes và thiết kế hệ thống bằng sơ đồ động, từng bước một, bằng tiếng Việt.
 HTML / CSS / JS thuần — không cần cài gì, không cần build.
 
+**👉 Học ngay: https://thanhv99.github.io/learn-k8s-online/**
+
 ## Chạy
 
 Mở thẳng `index.html` bằng trình duyệt, hoặc chạy một server tĩnh bất kỳ:
