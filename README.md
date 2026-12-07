@@ -23,6 +23,7 @@ Bài được tính là đã học (dấu ✓) khi bấm “✓ Xong bài” ở
 | `styles.css` | style "giấy kem + chữ mono", sáng / tối |
 | `catalog.js` | **danh mục bài**: nhóm bài (`MODULES`) và thông tin chung của từng bài (`LESSONS`: tên, tóm tắt, thời lượng, mức độ). Nạp ngay khi mở trang |
 | `lessons/<mã-bài>.js` | **nội dung một bài**: sơ đồ, các bước và câu trắc nghiệm viết tay. Chỉ tải khi mở bài đó (bài Kubernetes dựa theo https://kubernetes.io/docs/tutorials/) |
+| `kcna/<domain>.js` | **ngân hàng câu thi thử KCNA** theo domain. Chỉ tải khi mở đề KCNA |
 | `fonts/` | font JetBrains Mono tự host (giấy phép OFL trong `fonts/OFL.txt`) |
 | `app.js` | bộ chạy: danh sách bài, vẽ sơ đồ SVG, chạy gói tin, lưu tiến độ, chế độ kiểm tra |
 
@@ -34,6 +35,22 @@ Tab **✍️ Kiểm tra** (địa chỉ `#/kiem-tra/<mã-bài>`) dùng chung sơ
 - câu sinh tự động từ dữ liệu bài: **bấm vào sơ đồ** (gói tin đi tới hộp nào), **chọn lệnh** (từ `cmd`) và **sắp xếp** 4 bước.
 
 Đúng từ 80% là đạt. Điểm cao nhất lưu trong `localStorage` (khoá `htb-quiz`). Phím tắt: `1`–`4` / `A`–`D` chọn đáp án, `→` hoặc `Enter` sang câu tiếp.
+
+## Thi thử
+
+Tab **🎓 Thi thử** (địa chỉ `#/thi-thu`, hoặc `#/thi-thu/<mã-chủ-đề>`) là một đề tính giờ cho cả chủ đề: tối đa 20 câu, 60 giây mỗi câu, lấy từ câu trắc nghiệm viết tay và câu “chọn lệnh” của mọi bài trong chủ đề, chia đều theo bài. Chọn đáp án chưa báo đúng sai, được đổi và quay lại câu trước; hết giờ thì tự nộp. Nộp xong mới chấm: điểm, kết quả theo từng bài (link ôn lại) và xem lại từng câu kèm giải thích. Đúng từ 80% là đạt; điểm cao nhất lưu trong `localStorage` (khoá `htb-exam`). Phím tắt: `1`–`4` / `A`–`D` chọn đáp án, `←` `→` sang câu trước / sau.
+
+### Đề KCNA
+
+Trong tab Thi thử còn có **đề luyện thi KCNA** (`#/thi-thu/kcna/<số đề>` hoặc `#/thi-thu/kcna/ngau-nhien`): 60 câu, 90 phút, đúng từ 75% là đạt, chia câu theo tỉ trọng domain của đề cương KCNA hiện hành (Kubernetes Fundamentals 44%, Container Orchestration 28%, Cloud Native Application Delivery 16%, Cloud Native Architecture 12%).
+
+- Ngân hàng câu nằm ở `kcna/<domain>.js` (`fund`, `orch`, `deliv`, `arch`), mỗi file gọi `htbKcna(domain, [câu])`. Một câu: `{ id, domain, topic, q, opts, answer: [chỉ số đúng], explain, why: [giải thích từng đáp án], fig?, lesson?, keepOrder?, en }`. Chữ trong backtick hiện thành code.
+- **Song ngữ**: `en` là bản tiếng Anh đầy đủ của câu: `{ topic, q, opts, explain, why, fig?: { nodes: { id: [nhãn, phụ?] }, arrows: [nhãn | null], caption? } }`. `opts` / `why` cùng thứ tự với bản tiếng Việt; `fig` chỉ chứa chữ, bố cục và icon lấy từ `fig` tiếng Việt. Sửa nội dung một câu thì sửa cả hai bản.
+- `fig` là sơ đồ minh hoạ trong phần giải thích: `{ cols: [[id…]…], nodes: { id: [icon, nhãn ≤14, phụ ≤17] }, arrows: [[từ, tới, nhãn?, req|res|hs|fail]], caption? }`. Các hộp xếp theo cột từ trái sang phải, gói tin chạy lần lượt trên mũi tên.
+- Thông tin đề (số câu, thời gian, điểm đạt, số đề cố định, các domain và tỉ trọng) ở `window.EXAMS` trong `catalog.js`. Đề số k luôn ra cùng bộ câu (xáo có hạt giống); “Đề ngẫu nhiên” bốc mới mỗi lần.
+- Nút **VI / EN** đổi ngôn ngữ cả đề (câu hỏi, đáp án, giải thích, sơ đồ và chữ giao diện của đề) ở trang giới thiệu, lúc đang làm và trang kết quả; bài làm giữ nguyên. Lựa chọn lưu ở `localStorage["htb-exam-lang"]`.
+- Khi làm: đánh dấu câu (`F`), câu nhiều đáp án ghi rõ “Chọn 2/3” / “Choose 2/3”. Bài đang làm lưu ở `localStorage["htb-exam-run"]`, tải lại trang vẫn làm tiếp được. Nộp xong mới xem điểm theo domain, đáp án đúng, giải thích từng lựa chọn và sơ đồ.
+- Câu hỏi được lấy từ bộ đề luyện tập tại kcna.vercel.app, dịch sang tiếng Việt, kiểm lại đáp án theo tài liệu Kubernetes / CNCF hiện hành và viết thêm giải thích.
 
 ## Thêm một bài
 

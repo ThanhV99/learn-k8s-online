@@ -71,9 +71,9 @@ button, input { font: inherit; color: inherit; }
 .brand-mark { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--ink-edge); border-radius: 8px;
   background: var(--pop); box-shadow: 1.5px 1.5px 0 var(--ink-edge); font-size: 16px; }
 .brand mark { background: var(--go); color: var(--go-ink); padding: 0 3px; border-radius: 3px; }
-.search { margin-left: auto; display: flex; align-items: center; gap: 8px; width: min(320px, 40vw); padding: 6px 10px;
+.search { margin-left: auto; min-width: 0; display: flex; align-items: center; gap: 8px; width: min(320px, 40vw); padding: 6px 10px;
   border: 1px solid var(--line-strong); border-radius: 9px; background: var(--card); color: var(--muted); }
-.search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); }
+.search input { flex: 1; min-width: 0; width: 100%; border: 0; outline: 0; background: none; color: var(--text); }
 .search kbd { font: 600 10.5px var(--font); padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: 5px; }
 .progress-pill { font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--go-edge);
   background: var(--go); color: var(--go-ink); white-space: nowrap; }
@@ -109,6 +109,9 @@ a.lesson-link { color: inherit; text-decoration: none; }
 /* thanh bên trong một chủ đề: link quay ra + tên chủ đề */
 .topic-back { display: block; padding: 6px 8px; font-size: 12px; font-weight: 700; color: var(--accent); text-decoration: none; border-radius: 7px; }
 .topic-back:hover { background: var(--card); }
+button.topic-back { width: 100%; text-align: left; border: 0; background: none; cursor: pointer; font-family: inherit; }
+.topic-head.on { color: var(--accent); }
+div.topic-head { cursor: default; }
 .topic-head { display: flex; justify-content: space-between; gap: 8px; margin: 2px 0 8px; padding: 8px 10px; font-weight: 800; font-size: 14px;
   color: inherit; text-decoration: none; border-bottom: 1px dashed var(--line-strong); }
 .topic-head span:last-child { font-size: 12px; color: var(--muted); }
@@ -268,6 +271,106 @@ body.mode-quiz .learn-only, body:not(.mode-quiz) .quiz-only { display: none !imp
 #stage .node:focus { outline: none; }
 .node.pick-right .box { fill: var(--go); stroke: var(--go-edge); stroke-width: 2.5; }
 .node.pick-wrong .box { fill: var(--bad-soft); stroke: var(--bad); stroke-width: 2.5; }
+
+/* ---------- thi thử: đề tính giờ cả chủ đề ---------- */
+.exam-rules ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.exam-rules kbd { padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--sheet); font: inherit; font-size: 12px; }
+.exam-start { margin-top: 14px; }
+.exam-bar { position: sticky; top: 64px; z-index: 5; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 8px; padding: 8px 12px;
+  background: var(--card); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 1.5px 1.5px 0 var(--line-strong); }
+.exam-clock { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.exam-clock.low { color: var(--bad); }
+.exam-submit { margin-left: auto; padding: 6px 12px; }
+.exam-submit.warn { background: var(--bad-soft); border-color: var(--bad); box-shadow: 1.5px 1.5px 0 var(--bad); }
+.exam-nav { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.exam-nav .btn.go { min-width: 0; flex: 1; text-decoration: none; color: var(--go-ink); }
+.exam-nav a.btn { display: inline-block; }
+.exam-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.exam-grid button { width: 36px; height: 32px; cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--muted);
+  border: 1px dashed var(--line-strong); border-radius: 7px; background: var(--sheet); }
+.exam-grid button.done { color: var(--text); border-style: solid; background: var(--card); box-shadow: 1.5px 1.5px 0 var(--line-strong); }
+.exam-grid button.on { background: var(--pop); color: var(--pop-ink); border: 1px solid var(--pop-edge); box-shadow: 1.5px 1.5px 0 var(--pop-edge); }
+.exam-table { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 13px; }
+.exam-table th { text-align: left; color: var(--muted); font-size: 11.5px; font-weight: 700; padding: 4px 6px; border-bottom: 1px solid var(--line-strong); }
+.exam-table td { padding: 6px; border-bottom: 1px dashed var(--line); }
+.exam-table td:nth-child(2) { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.exam-table td.bad { color: var(--bad); }
+.exam-table a { color: var(--accent); font-weight: 700; white-space: nowrap; }
+.exam-h2 { font-size: 15px; margin: 22px 0 0; }
+.exam-review { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.exam-review > li { min-width: 0; }
+.exam-review > li { padding: 12px 14px; background: var(--card); border: 1px solid var(--line-strong); border-radius: 12px; border-left: 4px solid var(--bad); }
+.exam-review > li.ok { border-left-color: var(--go-edge); }
+.exam-review p { margin: 8px 0 0; font-size: 14px; }
+.exam-review .opt { cursor: default; }
+.exam-review .takeaway a { color: var(--accent); font-weight: 700; }
+.exam-rv-note { margin: 4px 0 0; font-size: 13px; }
+.exam-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.exam-filter .chip-btn { font-size: 12.5px; padding: 4px 11px; }
+.exam-grid.rv button { color: var(--text); border-style: solid; background: var(--card); }
+.exam-grid.rv button.ok { border-color: var(--go-edge); box-shadow: 1.5px 1.5px 0 var(--go-edge); }
+.exam-grid.rv button.bad { border-color: var(--bad); color: var(--bad); box-shadow: 1.5px 1.5px 0 var(--bad); }
+.exam-grid.rv button.skip { border-style: dashed; box-shadow: none; }
+.exam-review > li.skip { border-left-style: dashed; }
+.exam-review > li { scroll-margin-top: 80px; }
+
+/* đề KCNA: công cụ trên câu hỏi, câu nhiều đáp án, giải thích từng đáp án */
+.exam-sets { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+.exam-card { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 4px; align-items: center; padding: 12px 14px; }
+.exam-card .topic-icon { grid-row: span 2; width: 38px; height: 38px; font-size: 20px; }
+.exam-card .topic-title { font-size: 16px; }
+.exam-card .topic-sum { font-size: 12px; }
+.exam-card .chips { grid-column: 1 / -1; }
+.exam-card .chips:empty { display: none; }
+.exam-tools { display: inline-flex; gap: 6px; }
+/* công tắc ngôn ngữ của đề KCNA: VI | EN */
+.lang-switch { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--sheet); vertical-align: middle; }
+.lang-switch button { cursor: pointer; padding: 2px 9px; border: 1px solid transparent; border-radius: 6px; font: inherit; font-size: 12px; font-weight: 800;
+  color: var(--muted); background: none; }
+.lang-switch button:hover { color: var(--text); }
+.lang-switch button.on { background: var(--pop); color: var(--pop-ink); border-color: var(--pop-edge); box-shadow: 1px 1px 0 var(--pop-edge); }
+.chip-btn { cursor: pointer; padding: 2px 9px; border-radius: 99px; font: inherit; font-size: 12px; font-weight: 700; color: var(--muted);
+  background: var(--sheet); border: 1px solid var(--line-strong); }
+.chip-btn:hover { color: var(--text); }
+.chip-btn.on { background: var(--pop); color: var(--pop-ink); border-color: var(--pop-edge); box-shadow: 1.5px 1.5px 0 var(--pop-edge); }
+.exam-prompt { font-size: 15px !important; line-height: 1.55; }
+.exam-multi { margin-top: 4px !important; font-size: 12.5px !important; font-weight: 700; }
+.opt.multi .key { border-radius: 4px; }
+.exam-grid button.flag { position: relative; }
+.exam-grid button.flag::after { content: ""; position: absolute; top: -4px; right: -4px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--bad); border: 1px solid var(--card); }
+.exam-q code, .exam-review code { font: 600 .92em var(--font); padding: 0 4px; border-radius: 4px; background: var(--sheet); border: 1px solid var(--line); }
+.opt .why { display: block; margin-top: 3px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.opt.right .why { color: inherit; opacity: .85; }
+.opt .mine { font-style: normal; font-size: 11.5px; font-weight: 800; color: var(--bad); }
+.opt.right .mine { color: inherit; }
+.exam-table .meter { width: 90px; margin: 0; }
+/* sơ đồ minh hoạ trong phần giải thích */
+.exam-fig { margin: 10px 0 0; padding: 10px; background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; }
+.fig-scroll { overflow-x: auto; }
+.exam-fig svg { display: block; width: 100%; height: auto; margin: 0 auto; font-family: var(--font); }
+.exam-fig .box { fill: var(--card); stroke: var(--ink-edge); stroke-width: 1.5; }
+.exam-fig .shadow { fill: var(--ink-edge); }
+.exam-fig .icon { font-size: 20px; }
+.exam-fig .label { font-size: 12.5px; font-weight: 800; fill: var(--text); }
+.exam-fig .sub { font-size: 10.5px; fill: var(--muted); }
+.fig-edge { stroke: var(--line-strong); stroke-width: 1.8; }
+.fig-edge.res { stroke: var(--res); } .fig-edge.hs { stroke: var(--hs); stroke-dasharray: 5 4; } .fig-edge.fail { stroke: var(--bad); stroke-dasharray: 3 3; }
+.fig-head { fill: var(--line-strong); } .fig-head.res { fill: var(--res); } .fig-head.hs { fill: var(--hs); } .fig-head.fail { fill: var(--bad); }
+.fig-label rect { fill: var(--card); stroke: var(--line-strong); stroke-width: 1; }
+.fig-label text { font-size: 10.5px; font-weight: 700; fill: var(--text); }
+.fig-num circle { fill: var(--pop); stroke: var(--pop-edge); stroke-width: 1; }
+.fig-num text { font-size: 11px; font-weight: 800; fill: var(--pop-ink); }
+.fig-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: 6px 0 0; padding: 0; list-style: none; counter-reset: fig;
+  font-size: 12px; color: var(--text); }
+.fig-legend li { counter-increment: fig; }
+.fig-legend li::before { content: counter(fig); display: inline-grid; place-items: center; width: 17px; height: 17px; margin-right: 5px; border-radius: 50%;
+  font-size: 10.5px; font-weight: 800; background: var(--pop); color: var(--pop-ink); border: 1px solid var(--pop-edge); }
+.fig-packet { fill: var(--req); stroke: var(--ink-edge); stroke-width: 1; }
+.fig-packet.res { fill: var(--res); } .fig-packet.hs { fill: var(--hs); } .fig-packet.fail { fill: var(--bad); }
+.exam-fig figcaption { margin-top: 6px; font-size: 12.5px; color: var(--muted); text-align: center; }
+.fig-replay { cursor: pointer; margin-left: 4px; padding: 0 6px; border-radius: 6px; font: inherit; color: var(--text);
+  background: var(--card); border: 1px solid var(--line-strong); }
 
 /* ---------- thanh bước dưới cùng ---------- */
 .stepbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; display: flex; justify-content: center; gap: 10px; padding: 10px 16px 14px;

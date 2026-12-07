@@ -156,3 +156,21 @@ window.LESSONS = [
 // nội dung bài đã tải: lessons/<id>.js gọi hàm này khi được nạp
 window.LESSON_DATA = {};
 window.htbLesson = (id, data) => { window.LESSON_DATA[id] = data; };
+
+// ---------- đề thi thử ngoài chủ đề (tab Thi thử) ----------
+// KCNA: ngân hàng câu ở kcna/<domain>.js (mỗi file gọi htbKcna(domain, [câu])), chỉ tải khi mở đề KCNA.
+// domains: theo đề cương KCNA hiện hành của CNCF, weight là % số câu trong đề; id phải trùng tên file kcna/<id>.js.
+// sets: số đề cố định (Đề 1…sets); mỗi đề lấy questions câu chia theo weight. Ngoài ra luôn có “Đề ngẫu nhiên”.
+window.EXAMS = [
+  { id: "kcna", icon: "☸️", title: "KCNA: Kubernetes and Cloud Native Associate",
+    summary: "Đề luyện thi chứng chỉ KCNA của CNCF: 60 câu trong 90 phút, đúng từ 75% là đạt. Giải thích từng đáp án bằng tiếng Việt, có sơ đồ minh hoạ, xem được bản tiếng Anh.",
+    questions: 60, minutes: 90, pass: .75, sets: 7,
+    domains: [
+      { id: "fund", short: "K8s Fundamentals", title: "Kubernetes Fundamentals", weight: 44 },
+      { id: "orch", short: "Orchestration", title: "Container Orchestration", weight: 28 },
+      { id: "deliv", short: "App Delivery", title: "Cloud Native Application Delivery", weight: 16 },
+      { id: "arch", short: "CN Architecture", title: "Cloud Native Architecture", weight: 12 },
+    ] },
+];
+window.KCNA_DATA = {};
+window.htbKcna = (domain, qs) => { window.KCNA_DATA[domain] = qs; };
