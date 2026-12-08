@@ -11,7 +11,7 @@
   const reduceMotion = false;
   const reduceDecor = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const lessons = window.LESSONS, modules = window.MODULES, topics = window.TOPICS;
-  const QUIZ_ROUTE = "kiem-tra", TOPIC_ROUTE = "chu-de", EXAM_ROUTE = "thi-thu";
+  const QUIZ_ROUTE = "kiem-tra", TOPIC_ROUTE = "chu-de", EXAM_ROUTE = "thi-thu", GAME_ROUTE = "thuc-hanh";
 
   // ---------- chủ đề ⊃ nhóm bài ⊃ bài ----------
   const moduleOf = l => modules.find(m => m.id === l.module);
@@ -94,7 +94,8 @@
   let lesson = null, topic = null, step = 0, runToken = 0, mode = "learn", quiz = null;
   // navTopics: ở tab Kiểm tra, bấm “← Tất cả chủ đề” thì thanh bên hiện danh sách chủ đề (không rời bài đang làm)
   // examNavKey: đề đang mở ở tab Thi thử (để tô sáng trên thanh bên)
-  let navTopics = false, examNavKey = null;
+  // gameNavKey: màn đang mở ở tab Thực hành
+  let navTopics = false, examNavKey = null, gameNavKey = null;
   const el = (tag, attrs = {}, parent) => {
     const n = document.createElementNS(SVG, tag);
     for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
@@ -135,13 +136,15 @@
   const nextQuiz = t => { const ls = topicLessons(t); return ls.find(l => !passed(l.id)) || ls[0]; };
   // Thanh bên đi theo tab đang mở: Học → trang chủ đề / bài học; Kiểm tra → bài kiểm tra; Thi thử → danh sách đề.
   function renderNav() {
-    const q = fold($("#search").value.trim()), quizMode = mode === "quiz", examMode = mode === "exam";
+    const q = fold($("#search").value.trim()), quizMode = mode === "quiz", examMode = mode === "exam", gameMode = mode === "game";
     let html;
     if (q) {  // đang tìm: tìm trong mọi chủ đề
       html = moduleBlocks(modules, q, "button", false)
         || `<p class="empty-search">Không có bài nào khớp “${esc($("#search").value)}”.</p>`;
     } else if (examMode) {  // tab Thi thử: các đề
       html = examNavHtml();
+    } else if (gameMode) {  // tab Thực hành: các màn chơi (game.js tải xong mới có)
+      html = window.HTB_GAME ? HTB_GAME.navHtml(gameNavKey) : "";
     } else if (!topic || (quizMode && navTopics)) {  // danh sách chủ đề
       html = `<div class="module"><div class="module-title"><span>Chủ đề</span></div>` + topics.map(t => {
         const [ok, total] = topicCount(t);
@@ -158,7 +161,11 @@
     }
     $("#lesson-nav").innerHTML = html;
     const pill = $("#progress-pill");
-    if (examMode) {
+    if (gameMode) {
+      const [s, m] = window.HTB_GAME ? HTB_GAME.progress() : [0, 0];
+      pill.textContent = `${s}/${m} ★`;
+      pill.title = "Số sao đã đạt ở tab Thực hành";
+    } else if (examMode) {
       const keys = examKeys();
       pill.textContent = `${keys.filter(([k, p]) => scoreOk(k, p)).length}/${keys.length} đề đạt`;
       pill.title = "Số đề thi thử đã đạt";
@@ -166,7 +173,7 @@
       pill.textContent = quizMode ? `${lessons.filter(l => passed(l.id)).length}/${lessons.length} đạt` : `${done.size}/${lessons.length} bài`;
       pill.title = quizMode ? "Số bài kiểm tra đạt từ 80% trở lên" : "Số bài đã học xong";
     }
-    $(".side-note").textContent = examMode ? "Điểm cao nhất của từng đề lưu trên trình duyệt này."
+    $(".side-note").textContent = gameMode ? "Số sao tốt nhất của từng màn lưu trên trình duyệt này." : examMode ? "Điểm cao nhất của từng đề lưu trên trình duyệt này."
       : quizMode ? "Đúng từ 80% là đạt. Điểm cao nhất lưu trên trình duyệt này."
       : "Tiến độ lưu ngay trên trình duyệt này.";
   }
@@ -553,6 +560,7 @@
     $("#tab-learn").classList.toggle("on", mode === "learn");
     $("#tab-quiz").classList.toggle("on", mode === "quiz");
     $("#tab-exam").classList.toggle("on", mode === "exam");
+    $("#tab-game").classList.toggle("on", mode === "game");
     $("#tab-learn").href = "#/";
     $("#tab-quiz").href = quizHref;
     $("#tab-exam").href = topic ? `#/${EXAM_ROUTE}/${topic}` : `#/${EXAM_ROUTE}`;
@@ -922,9 +930,11 @@
     if (langRerender) langRerender();
   });
 
+  // dừng đề đang làm và màn chơi đang chạy (gọi mỗi khi đổi trang)
   function stopExam() {
     if (exam) clearInterval(exam.timer);
     exam = null;
+    if (window.HTB_GAME) HTB_GAME.stop();
   }
   // đang làm dở: hỏi trước khi đóng / tải lại trang (đề KCNA còn được lưu lại để làm tiếp)
   addEventListener("beforeunload", e => { if (exam && !exam.done) e.preventDefault(); });
@@ -1496,12 +1506,36 @@
     else if (e.key === " " && !e.target.closest("button, a")) { e.preventDefault(); togglePlay(); }
   });
 
+  // ---------- tab Thực hành: mini game (game.js, tải khi mở tab lần đầu) ----------
+  let gameLoading = null;
+  async function showGame(id) {
+    leaveLesson();
+    topic = null; mode = "game"; gameNavKey = id || null;
+    setTabs(`#/${QUIZ_ROUTE}/${lessons[0].id}`);
+    const tk = navToken;
+    if (!window.HTB_GAME) {
+      $("#browse").innerHTML = `<div class="crumbs">🎮 Thực hành</div><p class="lesson-summary">Đang tải màn chơi…</p>`;
+      renderNav();
+      try { await (gameLoading ||= loadScript("game.js")); }
+      catch (e) {
+        gameLoading = null;
+        if (tk === navToken) $("#browse .lesson-summary").textContent = "⚠️ Không tải được màn chơi. Kiểm tra mạng rồi tải lại trang.";
+        return;
+      }
+      if (tk !== navToken || mode !== "game") return;
+    }
+    HTB_GAME.render($("#browse"), id, { onScore: renderNav });
+    renderNav();
+    window.scrollTo({ top: 0 });
+  }
+
   // ---------- khởi động: đọc #/bai/buoc hoặc #/kiem-tra/bai trên địa chỉ ----------
   const fromHash = () => {
     const [, a, b, c] = location.hash.split("/");
     if (!a) showHome();
     else if (a === TOPIC_ROUTE) showTopic(b);
     else if (a === EXAM_ROUTE) b === "kcna" ? (c ? showKcnaIntro(c) : showExamHome()) : b ? showExamIntro(b) : showExamHome();
+    else if (a === GAME_ROUTE) showGame(b);
     else if (a === QUIZ_ROUTE) startQuiz(b || (lesson && lesson.id));
     else go(a, (parseInt(b, 10) || 1) - 1);
   };

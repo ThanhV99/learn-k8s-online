@@ -38,6 +38,15 @@ Tab **✍️ Kiểm tra** (địa chỉ `#/kiem-tra/<mã-bài>`) dùng chung sơ
 
 Đúng từ 80% là đạt. Điểm cao nhất lưu trong `localStorage` (khoá `htb-quiz`). Phím tắt: `1`–`4` / `A`–`D` chọn đáp án, `→` hoặc `Enter` sang câu tiếp.
 
+## Thực hành (mini game)
+
+Tab **🎮 Thực hành** (`#/thuc-hanh`, `#/thuc-hanh/<mã-màn>`) là các màn chơi trên sơ đồ, mã nằm trong `game.js` (tải khi mở tab lần đầu):
+
+- **🏗️ Kiến trúc sư cụm**: kéo linh kiện (Ingress, Service, Deployment, StatefulSet, ConfigMap, Node) từ khay vào bản đồ, kéo dây từ chấm ● của hộp này sang hộp khác để nối, rồi bấm **🔍 Kiểm tra đường đi** (một gói tin dò đường, chỗ đứt tô đỏ kèm giải thích) hoặc **▶ Chạy thử** (các bài test như giờ cao điểm, node chết, lên version). Luật nối dây theo Kubernetes thật: Khách → Ingress → Service → Deployment, app gọi app khác qua Service, Deployment → ConfigMap là mount cấu hình. Màn dễ thì dây tự đặt selector; màn khó thì dây chỉ là ý định, phải tự đặt nhãn và selector cho khớp. Pod do scheduler tự xếp lên node. Mô phỏng theo luật đơn giản, không chạy Kubernetes thật.
+- **🚨 Trực ca đêm**: hệ thống đang lỗi; bấm các lệnh `kubectl` để xem kết quả, rồi chọn cách sửa.
+
+Mỗi màn tối đa 3 sao, số sao tốt nhất lưu trong `localStorage` (khoá `htb-game`). Nút **👀 Đáp án** hiện các bước giải và lời giải thích. Ở màn lắp ráp còn có nút **🧩 Lắp sẵn đáp án** lên bản đồ. Đã xem đáp án thì lần chơi đó chỉ tính 1 sao. Qua màn xong luôn hiện phần “Vì sao”. Thêm màn = thêm một mục vào mảng `LEVELS` trong `game.js`.
+
 ## Thi thử
 
 Tab **🎓 Thi thử** (địa chỉ `#/thi-thu`, hoặc `#/thi-thu/<mã-chủ-đề>`) là một đề tính giờ cho cả chủ đề: tối đa 20 câu, 60 giây mỗi câu, lấy từ câu trắc nghiệm viết tay và câu “chọn lệnh” của mọi bài trong chủ đề, chia đều theo bài. Chọn đáp án chưa báo đúng sai, được đổi và quay lại câu trước; hết giờ thì tự nộp. Nộp xong mới chấm: điểm, kết quả theo từng bài (link ôn lại) và xem lại từng câu kèm giải thích. Đúng từ 80% là đạt; điểm cao nhất lưu trong `localStorage` (khoá `htb-exam`). Phím tắt: `1`–`4` / `A`–`D` chọn đáp án, `←` `→` sang câu trước / sau.
