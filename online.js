@@ -21,23 +21,42 @@
    REST không có onDisconnect, nên mỗi người gửi lại trạng thái mỗi BEAT ms (nhịp tim); ai im quá STALE ms
    coi như đã rời. Thời điểm t do máy chủ ghi ({".sv": "timestamp"}); lệch đồng hồ máy mình được ước
    lượng từ câu trả lời của chính lần ghi đó. Chỉ gửi trạng thái khi người dùng đã tự nhập tên.
-   Tên và mã người lưu theo phiên (sessionStorage), như một tài khoản tạm: đóng tab là quên, mỗi tab là một người.
-   Dữ liệu người khác gửi tới là không tin cậy: luôn esc và chỉ nhận đúng các trường đã biết. */
+   Tên và mã người lưu trên máy (localStorage), như một tài khoản: tắt Chrome mở lại vẫn là người cũ, mọi tab của
+   một trình duyệt là cùng một người. Nhiều tab cùng mở thì chỉ tab dùng gần nhất gửi trạng thái (kênh "htb-online-tab"),
+   các tab khác im và không xoá mục khi đóng. Chế độ thử (không có databaseURL) vẫn lưu theo tab (sessionStorage) để
+   mỗi tab giả làm một người.
+   Dữ liệu người khác gửi tới là không tin cậy: luôn esc và chỉ nhận đúng các trường đã biết.
+
+   Bài đã nộp còn được lưu riêng ở /results/<mã người>-<băm nhãn đề> = { n, w, st, qn, p, gs?, t } để bảng
+   theo dõi giữ kết quả trong ngày (tới 0h giờ Việt Nam, dayStart()) kể cả khi người đó đã thoát. Mỗi người, mỗi đề một mục (làm lại đề thì
+   ghi đè). Không ai dọn hộ trên máy chủ, nên trình duyệt nào đang mở bảng thấy mục quá hạn thì xoá nó. */
 (function () {
   "use strict";
   const CFG = window.HTB_ONLINE_CONFIG || {};
   const DB = String(CFG.databaseURL || "").trim().replace(/\/+$/, "");
   const BEAT = 20000, STALE = 70000, LINGER = 600, NAME_MAX = 24, LABEL_MAX = 60, GS_MAX = 2000;
+  // Bảng theo dõi xoá lúc 0h mỗi ngày theo giờ Việt Nam (UTC+7), giống nhau ở mọi máy dù máy đặt múi giờ nào
+  const DAY = 24 * 3600 * 1000, TZ = 7 * 3600 * 1000, GRACE = 3600 * 1000;
+  const dayStart = () => Math.floor((now() + TZ) / DAY) * DAY - TZ;   // 0h hôm nay (giờ máy chủ)
+  const KEY_RES = "htb-online-res";        // chế độ thử: kết quả lưu ở localStorage, dùng chung các tab
   const KEY_ID = "htb-online-id", KEY_NAME = "htb-online-name";
   const ROOMS = {
     game: { who: "Ai đang chơi", verb: "chơi", place: "Thực hành", tell: "tên, màn bạn đang mở và tổng số sao" },
-    exam: { who: "Ai đang thi", verb: "thi", place: "Thi thử", need: "Bắt buộc nhập tên mới vào phòng thi được.", tell: "tên, đề bạn đang làm, bạn đang ở câu nào, và sau khi nộp: số câu đúng, đạt hay chưa, số câu đúng từng phần và số thứ tự các câu sai. Không ai thấy bạn chọn đáp án gì" },
+    exam: { who: "Ai đang thi", verb: "thi", place: "Thi thử", need: "Bắt buộc nhập tên mới vào phòng thi được.", tell: "tên, đề bạn đang làm, bạn đang ở câu nào, và sau khi nộp: số câu đúng, đạt hay chưa, số câu đúng từng phần và số thứ tự các câu sai (bài đã nộp ở lại trên bảng theo dõi tới 0h đêm nay, kể cả khi bạn đã thoát; “Ẩn mình” xoá luôn). Không ai thấy bạn chọn đáp án gì" },
   };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  // id và tên lưu theo phiên (sessionStorage): như một tài khoản tạm, đóng tab là quên, mỗi tab là một người
+  // id và tên: localStorage khi có Firebase (giữ qua lần tắt Chrome), sessionStorage ở chế độ thử (mỗi tab một người)
+  const box = (() => { try { return DB ? localStorage : sessionStorage; } catch (e) { return null; } })();
   const store = {
-    get(k) { try { return sessionStorage.getItem(k) || ""; } catch (e) { return ""; } },
-    set(k, v) { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch (e) { /* chế độ riêng tư */ } },
+    get(k) {
+      try {
+        let v = box.getItem(k) || "";
+        // bản trước lưu theo phiên: chuyển sang localStorage một lần
+        if (!v && DB) { v = sessionStorage.getItem(k) || ""; if (v) box.setItem(k, v); }
+        return v;
+      } catch (e) { return ""; }
+    },
+    set(k, v) { try { v ? box.setItem(k, v) : box.removeItem(k); } catch (e) { /* chế độ riêng tư */ } },
   };
   const clean = (s, max) => String(s || "").replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
   const int = (v, max) => Math.max(0, Math.min(max, +v | 0));
@@ -56,7 +75,13 @@
   let editing = false;                     // đang đổi tên: hiện lại ô nhập nhưng vẫn giữ tên cũ trong phòng
   let nameErr = "", draft = "";            // lỗi khi nhập tên (trùng, chưa kết nối) và chữ đang gõ, để vẽ lại không mất
   let active = false, ready = false, status = "off", beatTimer = 0, lingerTimer = 0, tickTimer = 0;
-  let es = null, bc = null, gsDenied = false;
+  let es = null, esRes = null, bc = null, gsDenied = false;
+  // nhiều tab cùng một người: chỉ tab "chủ" (dùng gần nhất) gửi; muted = tab này đang nhường
+  const TAB = Math.random().toString(36).slice(2);
+  let muted = false, tabs = null;
+  let results = {};                        // khoá "<mã người>-<băm đề>" → bài đã nộp (thô)
+  let lastRes = "", resDenied = false;     // bài nộp đã gửi gần nhất (để không gửi lại mỗi nhịp tim); luật chưa có /results
+  const pruned = new Set();                // khoá đã gửi lệnh xoá vì quá hạn
   const views = new Set();                 // các ô đang hiển thị danh sách
   const known = new Map();                 // id → mục đã thấy lần trước, để báo "vừa vào" / "vừa thêm sao" / "vừa nộp"
 
@@ -72,6 +97,26 @@
       wrong: wr.split(" ").map(Number).filter(n => Number.isInteger(n) && n > 0 && n < 1000).slice(0, 200),
     }));
   }
+
+  // khoá của một bài nộp: mã người + băm nhãn đề (nhãn có dấu cách, chấm… không làm khoá Firebase được)
+  function hash(s) { let h = 5381; for (const c of String(s)) h = (h * 33 + c.codePointAt(0)) >>> 0; return h.toString(36); }
+  const resKey = (id, w) => `${id}-${hash(w)}`;
+  function validRes(r) {
+    if (!r || typeof r !== "object") return null;
+    const n = clean(r.n, NAME_MAX), w = clean(r.w, LABEL_MAX), t = +r.t;
+    if (!n || !w || !isFinite(t)) return null;
+    return { n, w, t, r: "exam", f: 1, q: 0, st: int(r.st, 999), qn: int(r.qn, 999), p: r.p ? 1 : 0,
+      gs: typeof r.gs === "string" ? r.gs.replace(/[\u0000-\u001f<>]/g, "").slice(0, GS_MAX) : "" };
+  }
+  // bài của hôm trước: ẩn ngay từ 0h, quá 0h một tiếng (chừa lệch đồng hồ) thì xoá trên máy chủ (một lần mỗi khoá)
+  function prune() {
+    const cut = dayStart() - GRACE;
+    for (const k in results) {
+      const t = +(results[k] || {}).t;
+      if (isFinite(t) && t < cut && now() - t > GRACE && !pruned.has(k)) { pruned.add(k); net.removeRes(k); }
+    }
+  }
+  const ago = t => { const m = Math.max(0, Math.round((now() - t) / 60000)); return m < 1 ? "vừa xong" : m < 60 ? `${m} phút trước` : `${Math.floor(m / 60)} giờ trước`; };
 
   // ---------- dữ liệu ----------
   const now = () => Date.now() + skew;
@@ -154,22 +199,25 @@
   }
 
   // ---------- đường truyền: Firebase REST ----------
-  function fbApply(path, data, merge) {
+  // áp một sự kiện "put"/"patch" của luồng REST vào bản sao obj; trả về bản sao mới
+  function applyTo(obj, path, data, merge) {
     const parts = String(path || "/").split("/").filter(Boolean);
     if (!parts.length) {
-      if (merge) { for (const k in data || {}) data[k] === null ? delete peers[k] : (peers[k] = data[k]); }
-      else peers = data && typeof data === "object" ? data : {};
-    } else {
-      const [id, field] = parts;
-      if (!field) {
-        if (data === null) delete peers[id];
-        else peers[id] = merge ? { ...(peers[id] || {}), ...data } : data;
-      } else {
-        peers[id] = { ...(peers[id] || {}) };
-        if (data === null) delete peers[id][field]; else peers[id][field] = data;
-      }
+      if (!merge) return data && typeof data === "object" ? data : {};
+      for (const k in data || {}) data[k] === null ? delete obj[k] : (obj[k] = data[k]);
+      return obj;
     }
+    const [id, field] = parts;
+    if (!field) {
+      if (data === null) delete obj[id];
+      else obj[id] = merge ? { ...(obj[id] || {}), ...data } : data;
+    } else {
+      obj[id] = { ...(obj[id] || {}) };
+      if (data === null) delete obj[id][field]; else obj[id][field] = data;
+    }
+    return obj;
   }
+  const noGs = b => { const c = { ...b }; delete c.gs; return c; };
   const fb = {
     open() {
       status = "connecting";
@@ -177,7 +225,7 @@
       const on = merge => e => {
         let m; try { m = JSON.parse(e.data); } catch (err) { return; }
         if (!m) return;
-        fbApply(m.path, m.data, merge);
+        peers = applyTo(peers, m.path, m.data, merge);
         status = "on";
         if (!ready) { diff(); ready = true; }  // ảnh chụp đầu tiên: người đã có mặt không bị báo "vừa vào"
         changed();
@@ -186,11 +234,22 @@
       es.addEventListener("patch", on(true));
       es.addEventListener("cancel", () => { status = "denied"; render(); });
       es.onerror = () => { status = es && es.readyState === 2 ? "error" : "connecting"; render(); };
+      // bài đã nộp hôm nay; luật chưa có /results thì máy chủ trả 401 và luồng tự đóng, bảng chỉ còn người online
+      esRes = new EventSource(`${DB}/results.json`);
+      const onRes = merge => e => {
+        let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+        if (!m) return;
+        results = applyTo(results, m.path, m.data, merge);
+        prune();
+        board();
+      };
+      esRes.addEventListener("put", onRes(false));
+      esRes.addEventListener("patch", onRes(true));
+      esRes.addEventListener("cancel", () => { if (esRes) esRes.close(); });
     },
     send(body) {
       const put = b => fetch(`${DB}/online/${myId}.json`, { method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...b, t: { ".sv": "timestamp" } }) });
-      const noGs = b => { const c = { ...b }; delete c.gs; return c; };
       // Luật Firebase cũ chưa có trường gs: bị từ chối thì gửi lại không kèm gs (vẫn có điểm, đạt / chưa đạt)
       // và từ đó không gửi gs nữa, cho tới khi tải lại trang.
       return put(gsDenied ? noGs(body) : body)
@@ -202,7 +261,14 @@
     remove() {
       try { fetch(`${DB}/online/${myId}.json`, { method: "DELETE", keepalive: true }).catch(() => {}); } catch (e) { /* trang đang đóng */ }
     },
-    close() { if (es) es.close(); es = null; },
+    // lưu bài đã nộp; bị từ chối kèm gs thì thử lại không gs. Trả về mã lỗi HTTP (0 = được, -1 = mất mạng)
+    sendRes(k, b) {
+      const put = x => fetch(`${DB}/results/${k}.json`, { method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...x, t: { ".sv": "timestamp" } }) });
+      return put(b).then(r => (!r.ok && b.gs ? put(noGs(b)) : r)).then(r => (r.ok ? 0 : r.status), () => -1);
+    },
+    removeRes(k) { fetch(`${DB}/results/${k}.json`, { method: "DELETE" }).catch(() => {}); },
+    close() { if (es) es.close(); if (esRes) esRes.close(); es = esRes = null; },
   };
 
   // ---------- đường truyền: BroadcastChannel (cùng trình duyệt) ----------
@@ -215,13 +281,25 @@
         if (m.type === "hello" && myName) bc.postMessage({ type: "state", id: myId, data: { ...body(), t: Date.now() } });
         else if (m.type === "state" && m.id) { peers[m.id] = m.data; changed(); }
         else if (m.type === "bye" && m.id) { delete peers[m.id]; changed(); }
+        else if (m.type === "res") { local.readRes(); board(); }
       };
+      local.readRes();
+      prune();
       bc.postMessage({ type: "hello" });
       status = "local";
       setTimeout(() => { diff(); ready = true; render(); }, 300);
     },
     send(b) { if (bc) bc.postMessage({ type: "state", id: myId, data: { ...b, t: Date.now() } }); return Promise.resolve(); },
     remove() { if (bc) bc.postMessage({ type: "bye", id: myId }); },
+    readRes() { try { results = JSON.parse(localStorage.getItem(KEY_RES) || "{}") || {}; } catch (e) { results = {}; } },
+    writeRes(fn) {
+      local.readRes(); fn(results);
+      try { localStorage.setItem(KEY_RES, JSON.stringify(results)); } catch (e) { /* đầy / riêng tư */ }
+      if (bc) bc.postMessage({ type: "res" });
+      board();
+    },
+    sendRes(k, b) { local.writeRes(o => { o[k] = { ...b, t: Date.now() }; }); return Promise.resolve(0); },
+    removeRes(k) { local.writeRes(o => { delete o[k]; }); },
     close() { if (bc) bc.close(); bc = null; },
   };
   const net = DB ? fb : local;
@@ -231,10 +309,53 @@
   const body = () => { const b = { n: myName, r: room, ...mine }; if (!b.gs) delete b.gs; return b; };
   function beat() {
     clearTimeout(beatTimer);
-    if (!active || !myName) return;
+    if (!active || !myName || muted) return;
     net.send(body());
+    saveResult();
     beatTimer = setTimeout(beat, BEAT);
   }
+  // Vừa nộp bài (hoặc đổi tên khi đang ở trang kết quả): lưu vào /results một lần, không gửi lại mỗi nhịp tim
+  function saveResult() {
+    if (room !== "exam" || !mine.f || !mine.w || !myName || resDenied) return;
+    const b = { n: myName, w: mine.w, st: mine.st, qn: mine.qn, p: mine.p };
+    if (mine.gs) b.gs = mine.gs;
+    const sig = JSON.stringify(b);
+    if (sig === lastRes) return;
+    lastRes = sig;
+    net.sendRes(resKey(myId, mine.w), b).then(code => {
+      if (code === 401 || code === 403) resDenied = true;   // luật Firebase chưa có /results
+      else if (code) lastRes = "";                           // lỗi tạm: nhịp tim sau thử lại
+    });
+  }
+  // "Ẩn mình": xoá luôn các bài đã nộp của mình
+  function dropResults() {
+    for (const k of Object.keys(results)) if (k.startsWith(myId + "-")) net.removeRes(k);
+    lastRes = "";
+  }
+  // ---------- nhiều tab của cùng một người ----------
+  function claim() {
+    muted = false;
+    if (tabs) tabs.postMessage({ type: "claim", tab: TAB });
+  }
+  if (DB && "BroadcastChannel" in window) {
+    tabs = new BroadcastChannel("htb-online-tab");
+    tabs.onmessage = e => {
+      const m = e.data || {};
+      if (m.tab === TAB) return;
+      if (m.type === "claim") { muted = true; clearTimeout(beatTimer); }
+      // tab chủ vừa đóng (và vừa xoá mục): tab này nhận gửi tiếp, chờ chút để lệnh xoá tới trước
+      else if (m.type === "bye" && active && muted) { claim(); setTimeout(beat, 1000); }
+    };
+    addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && active && muted) { claim(); beat(); render(); } });
+  }
+  // đổi tên / ẩn mình ở tab khác
+  addEventListener("storage", e => {
+    if (!DB || e.key !== KEY_NAME) return;
+    myName = clean(e.newValue, NAME_MAX);
+    editing = false; nameErr = ""; draft = "";
+    render();
+  });
+
   // r: "game" | "exam"; s: trạng thái (xem đầu file). Gọi lại mỗi khi có gì đổi; giống hệt lần trước thì không gửi.
   function enter(r, s) {
     if (!ROOMS[r]) return;
@@ -242,11 +363,12 @@
     const next = norm(s || {}), moved = !active || r !== room || JSON.stringify(next) !== JSON.stringify(mine);
     room = r; mine = next;
     if (!active) {
-      active = true; ready = false; peers = {}; known.clear();
+      claim();
+      active = true; ready = false; peers = {}; results = {}; known.clear();
       net.open();
       tickTimer = setInterval(changed, 10000);  // người im lặng quá STALE thì tự biến khỏi danh sách
     }
-    if (moved) { beat(); render(); }
+    if (moved) { if (muted) claim(); beat(); render(); }   // tab người dùng đang thao tác giành quyền gửi
   }
   // app.js gọi leave mỗi lần đổi trang, kể cả đổi trang trong cùng tab: chờ LINGER ms, nếu trang mới gọi
   // enter thì hủy, để người khác không thấy mình "rời rồi vào lại".
@@ -254,16 +376,20 @@
     clearTimeout(lingerTimer);
     if (!active) return;
     lingerTimer = setTimeout(() => {
-      if (myName) net.remove();
+      if (myName && !muted) { net.remove(); if (tabs) tabs.postMessage({ type: "bye", tab: TAB }); }
       net.close();
-      active = false; ready = false; status = "off"; room = ""; peers = {}; known.clear(); views.clear();
+      active = false; ready = false; status = "off"; room = ""; peers = {}; results = {}; known.clear(); views.clear();
       clearTimeout(beatTimer); clearInterval(tickTimer);
       document.querySelectorAll(".on-toasts").forEach(b => b.remove());
       opened.clear();
       board();
     }, LINGER);
   }
-  addEventListener("pagehide", () => { if (active && myName) net.remove(); });
+  addEventListener("pagehide", () => {
+    if (!active || !myName || muted) return;
+    net.remove();
+    if (tabs) tabs.postMessage({ type: "bye", tab: TAB });
+  });
   addEventListener("pageshow", e => { if (e.persisted && active) beat(); });
 
   function setName(n) {
@@ -276,9 +402,10 @@
     }
     nameErr = ""; draft = "";
     editing = false;
+    if (muted) claim();
     myName = next;
     store.set(KEY_NAME, myName);
-    if (old && !myName) net.remove();
+    if (old && !myName) { net.remove(); dropResults(); }
     beat();
     render();
   }
@@ -329,14 +456,59 @@
   // Một <aside class="on-board"> thêm vào .layout (cột thứ ba); .layout.on-with-board đổi lưới thành 3 cột.
   // Bấm tên một người đã nộp: mở ra kết quả theo phần và các câu sai (dữ liệu gs của họ).
   const opened = new Set();                // id những người đang mở chi tiết
+  // Hình pixel nhỏ (cúp, huy chương, bút, đúng / sai) theo phong cách Đấu trường: mỗi chữ cái là một màu, "." trong suốt.
+  // Vẽ một lần ra canvas rồi dùng data URL, phóng to bằng CSS image-rendering: pixelated.
+  const PX_ART = {
+    cup: ["..wYYYYY..", "YYwYYYYYYY", "Y.wYYYYO.Y", "Y.wYYYYO.Y", ".YwYYYYOY.", "..YYYYOO..", "...YYOO...", "....YO....", "...YYOO...", "..dddddd.."],
+    m1: [".RR..BB.", ".RR..BB.", "..R..B..", "..GGGG..", ".GwGGGg.", ".GwGGGg.", ".GGGGgg.", "..Gggg.."],
+    m2: [".RR..BB.", ".RR..BB.", "..R..B..", "..SSSS..", ".SwSSSs.", ".SwSSSs.", ".SSSSss.", "..Ssss.."],
+    m3: [".RR..BB.", ".RR..BB.", "..R..B..", "..CCCC..", ".CwCCCc.", ".CwCCCc.", ".CCCCcc.", "..Cccc.."],
+    pen: [".....kk", "....kPk", "...kPk.", "..kPk..", ".kPk...", "kTk....", "kk....."],
+    ok: [".......V", "......VV", "V....VV.", "VV..VV..", ".VVVV...", "..VV...."],
+    no: ["X....X", "XX..XX", ".XXXX.", ".XXXX.", "XX..XX", "X....X"],
+  };
+  const PX_COL = { Y: "#ffcd4a", O: "#c8862a", w: "#fff3c4", d: "#8c4c23", R: "#d9473b", B: "#4f6fd0", G: "#ffcd4a", g: "#b97a1f",
+    S: "#d7dce4", s: "#8e97a6", C: "#e09a5a", c: "#94552a", k: "#2a2433", P: "#ffcd8f", T: "#f2c46b", V: "#7fd46c", X: "#ff7a6b" };
+  const pxCache = {};
+  function px(name, title, k = 2) {
+    if (!pxCache[name]) {
+      const rows = PX_ART[name], c = document.createElement("canvas");
+      c.width = rows[0].length; c.height = rows.length;
+      const g = c.getContext("2d");
+      rows.forEach((r, y) => [...r].forEach((ch, x) => { if (PX_COL[ch]) { g.fillStyle = PX_COL[ch]; g.fillRect(x, y, 1, 1); } }));
+      pxCache[name] = c.toDataURL();
+    }
+    const r = PX_ART[name];
+    return `<img class="on-px" src="${pxCache[name]}" width="${r[0].length * k}" height="${r.length * k}" alt="${esc(title || "")}"${title ? "" : ' aria-hidden="true"'}>`;
+  }
+  // Các dòng của bảng: bài đã nộp từ 0h hôm nay (từ /results, mỗi người mỗi đề một dòng) + người đang online
+  // chưa nộp. Người online đã nộp mà /results chưa có (luật cũ, mất mạng) vẫn hiện từ mục online của họ.
   function rankList() {
-    const me = myName && room === "exam" ? [{ id: myId, n: myName, r: room, me: true, ...mine }] : [];
+    const since = dayStart(), on = new Set(), rows = [];
+    const online = alive("exam");
+    if (myName && room === "exam") online.push({ id: myId, n: myName, r: room, me: true, ...mine });
+    for (const p of online) on.add(p.id);
+    for (const k in results) {
+      const r = validRes(results[k]), id = k.split("-")[0];
+      if (r && r.t >= since) rows.push({ ...r, key: k, id, me: id === myId, on: on.has(id) });
+    }
+    const have = new Set(rows.map(r => r.key));
+    for (const p of online) {
+      const key = p.f ? resKey(p.id, p.w) : p.id;
+      // đang xem lại / mở lại trang giới thiệu của đề đã nộp (chưa làm câu nào): dòng kết quả đã đủ
+      if (!p.f && !p.q && p.w && have.has(resKey(p.id, p.w))) continue;
+      if (!have.has(key)) rows.push({ ...p, key, me: p.id === myId, on: true });
+    }
     const pct = p => (p.qn ? p.st / p.qn : 0);
     const tier = p => (p.f ? 0 : p.q ? 1 : 2);
-    return [...me, ...alive("exam")].sort((a, b) => tier(a) - tier(b) || (a.f ? pct(b) - pct(a) || b.st - a.st : b.q - a.q) || a.n.localeCompare(b.n, "vi"));
+    return rows.sort((a, b) => tier(a) - tier(b) || (a.f ? pct(b) - pct(a) || b.st - a.st : b.q - a.q) || a.n.localeCompare(b.n, "vi"));
   }
   function boardRow(p, rank) {
-    const open = opened.has(p.id), medal = p.f ? (["🥇", "🥈", "🥉"][rank] || `${rank + 1}.`) : "·";
+    const open = opened.has(p.key);
+    const medal = p.f ? (rank < 3 ? px("m" + (rank + 1), `Hạng ${rank + 1}`, 3) : `${rank + 1}`) : p.q ? px("pen", "Đang làm", 3) : "·";
+    // thanh kiểu thanh máu: đã nộp = tỉ lệ đúng (xanh đạt / đỏ chưa đạt), đang làm = tiến độ câu
+    const pct = p.qn ? Math.round((p.f ? p.st : p.q) / p.qn * 100) : 0;
+    const bar = p.f || p.q ? `<span class="on-b-bar ${p.f ? (p.p ? "ok" : "bad") : "go"}" aria-hidden="true"><i style="width:${pct}%"></i></span>` : "";
     const groups = p.f ? parseGs(p.gs) : [];
     const detail = !open ? "" : p.f
       ? `<div class="on-b-detail">${groups.length ? groups.map(g => `<div class="on-b-g"><div class="on-b-gh"><span>${esc(g.title)}</span>
@@ -345,10 +517,10 @@
           : `<p class="muted">Không có chi tiết theo phần.</p>`}</div>`
       : `<div class="on-b-detail muted">${p.q ? `Chưa nộp bài, đang làm câu ${p.q}/${p.qn}.` : "Chưa bắt đầu làm bài."} Nộp xong mới xem được câu sai.</div>`;
     return `<li class="${p.me ? "me" : ""} ${p.f ? (p.p ? "pass" : "fail") : ""}">
-      <button type="button" class="on-b-row" data-board="${esc(p.id)}" aria-expanded="${open}">
+      <button type="button" class="on-b-row" data-board="${esc(p.key)}" aria-expanded="${open}">
         <span class="on-b-rank">${medal}</span>
-        <span class="on-b-who">${dot(p)}<b>${esc(p.n)}</b>${p.me ? ' <span class="muted">(bạn)</span>' : ""}<small>${esc(p.w || "Đang chọn đề")}</small></span>
-        <span class="on-b-stat">${p.f ? `${p.st}/${p.qn}<small>${p.p ? "✅ Đạt" : "❌ Chưa đạt"}</small>` : p.q ? `✍️ ${p.q}/${p.qn}` : "—"}</span>
+        <span class="on-b-who">${dot(p)}<b>${esc(p.n)}</b>${p.me ? ' <span class="muted">(bạn)</span>' : ""}<small>${esc(p.w || "Đang chọn đề")}${p.f ? ` · ${p.on ? "đang online" : esc(ago(p.t))}` : ""}</small>${bar}</span>
+        <span class="on-b-stat">${p.f ? `${p.st}/${p.qn}<small>${px(p.p ? "ok" : "no")} ${p.p ? "Đạt" : "Chưa đạt"}</small>` : p.q ? `${p.q}/${p.qn}<small>đang làm</small>` : "—"}</span>
       </button>${detail}</li>`;
   }
   function board() {
@@ -376,10 +548,11 @@
       layout.classList.add("on-with-board");
     }
     const list = rankList(), done = list.filter(p => p.f).length;
-    for (const id of [...opened]) if (!list.some(p => p.id === id)) opened.delete(id);
-    el.innerHTML = `<div class="on-b-head"><b>🏆 Bảng theo dõi</b><span class="muted">${list.length} người · ${done} đã nộp</span></div>
+    for (const k of [...opened]) if (!list.some(p => p.key === k)) opened.delete(k);
+    const live = new Set(list.filter(p => p.on).map(p => p.id)).size;
+    el.innerHTML = `<div class="on-b-head"><b class="on-b-title">${px("cup")} Bảng theo dõi</b><span class="muted">${live} đang online · ${done} bài nộp hôm nay</span></div>
       ${list.length ? `<ol class="on-b-list">${list.map((p, i) => boardRow(p, i)).join("")}</ol>
-        <p class="muted on-b-note">Bấm vào tên để xem kết quả theo phần và các câu sai (sau khi người đó nộp bài).</p>`
+        <p class="muted on-b-note">Bấm vào tên để xem kết quả theo phần và các câu sai (sau khi người đó nộp bài). Bảng xoá lúc 0h mỗi ngày.</p>`
         : `<p class="muted on-b-note">Chưa có ai. Nhập tên ở ô “Ai đang thi” để vào bảng.</p>`}`;
   }
   function compactHtml(v) {

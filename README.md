@@ -56,15 +56,15 @@ Mỗi màn tối đa 3 sao, số sao tốt nhất lưu trong `localStorage` (kho
 Ở đầu trang **Thực hành**, đầu trang **Thi thử** và trang giới thiệu từng đề có ô **👥 Ai đang chơi / Ai đang thi**. Nhập tên rồi bấm **Vào phòng** thì mọi người thấy nhau:
 
 - **Thực hành**: tên, màn đang mở, tổng số sao. Trong từng màn có dòng ngắn “Đang cùng chơi: …”.
-- **Thi thử**: tên, đề đang làm, đang ở câu nào (“✍️ Đang làm câu 7/60”); nộp xong thì số câu đúng và đạt hay chưa (“🏁 45/60 đúng · ✅ Đạt”). Ở tab Thi thử có cột **🏆 Bảng theo dõi** bên phải (màn hình hẹp thì nằm dưới nội dung): xếp hạng người đã nộp theo điểm, rồi tới người đang làm theo câu đang làm. Bấm vào tên một người đã nộp để xem số câu đúng từng phần (domain KCNA, hoặc từng bài với đề theo chủ đề) và số thứ tự các câu sai / bỏ trống. **Bắt buộc nhập tên mới làm bài được**: bấm Bắt đầu, Làm tiếp hay Làm lại khi chưa có tên thì trang nhắc nhập tên ở ô “Ai đang thi” (nằm ngay trên phần luật thi). Người khác **không bao giờ** thấy bạn chọn đáp án gì; trước khi nộp cũng không ai biết câu nào bạn làm đúng hay sai. Sau khi nộp thì số thứ tự các câu sai được gửi đi để hiện trong bảng theo dõi. Lúc đang làm bài có dòng ngắn “Đang cùng thi: …” dưới thanh đồng hồ, và trên dãy ô số câu bên dưới đề, mỗi người đang làm **cùng đề** hiện một chấm tròn màu riêng có chữ cái đầu tên (“Nguyễn Văn Bình” → B) ở đúng ô câu họ đang làm, di chuyển theo khi họ chuyển câu; trang kết quả hiện cả danh sách để so kết quả.
+- **Thi thử**: tên, đề đang làm, đang ở câu nào (“✍️ Đang làm câu 7/60”); nộp xong thì số câu đúng và đạt hay chưa (“🏁 45/60 đúng · ✅ Đạt”). Ở tab Thi thử có cột **🏆 Bảng theo dõi** bên phải (màn hình hẹp thì nằm dưới nội dung): xếp hạng các bài đã nộp **trong ngày** theo điểm (bảng xoá lúc **0h** mỗi đêm, giờ Việt Nam) (kể cả người đã thoát, kèm “3 giờ trước”; mỗi người mỗi đề một dòng, làm lại thì ghi đè), rồi tới người đang làm theo câu đang làm. Bấm vào tên một người đã nộp để xem số câu đúng từng phần (domain KCNA, hoặc từng bài với đề theo chủ đề) và số thứ tự các câu sai / bỏ trống. **Bắt buộc nhập tên mới làm bài được**: bấm Bắt đầu, Làm tiếp hay Làm lại khi chưa có tên thì trang nhắc nhập tên ở ô “Ai đang thi” (nằm ngay trên phần luật thi). Người khác **không bao giờ** thấy bạn chọn đáp án gì; trước khi nộp cũng không ai biết câu nào bạn làm đúng hay sai. Sau khi nộp thì số thứ tự các câu sai được gửi đi để hiện trong bảng theo dõi. Lúc đang làm bài có dòng ngắn “Đang cùng thi: …” dưới thanh đồng hồ, và trên dãy ô số câu bên dưới đề, mỗi người đang làm **cùng đề** hiện một chấm tròn màu riêng có chữ cái đầu tên (“Nguyễn Văn Bình” → B) ở đúng ô câu họ đang làm, di chuyển theo khi họ chuyển câu; trang kết quả hiện cả danh sách để so kết quả.
 
-Có thông báo nhỏ ở góc màn hình khi có người vào phòng, bắt đầu làm một đề, nộp bài hoặc đạt thêm sao. Tên giống một tài khoản tạm, lưu theo phiên (`sessionStorage`): dùng chung cho cả hai tab của site trong cùng một tab trình duyệt, đóng tab là quên, mở tab mới là một người mới. Không có hai người online cùng tên: tên được so không phân biệt hoa thường, dấu và khoảng trắng (“Bình” = “binh”), nếu đang có người dùng thì phải chọn tên khác; người đó rời đi thì tên được dùng lại. Hiếm khi hai người bấm **Vào phòng** cùng một lúc với cùng một tên, một người sẽ tự được đổi thành “Bình (2)” và có thông báo. Chưa nhập tên thì trang không gửi gì lên máy chủ, chỉ xem danh sách. **🙈 Ẩn mình** xoá bạn khỏi phòng. Mã nằm ở `online.js` (giao diện `online.css`, cấu hình `online-config.js`), tải khi mở tab Thực hành hoặc Thi thử.
+Có thông báo nhỏ ở góc màn hình khi có người vào phòng, bắt đầu làm một đề, nộp bài hoặc đạt thêm sao. Tên giống một tài khoản, lưu trên máy (`localStorage`): tắt Chrome mở lại vẫn giữ tên, mọi tab của cùng một trình duyệt là cùng một người. Mở nhiều tab thì chỉ tab bạn dùng gần nhất gửi trạng thái, đóng tab đó thì tab còn lại gửi tiếp. Chế độ thử (không có `databaseURL`) vẫn lưu theo tab (`sessionStorage`) để mỗi tab giả làm một người. Không có hai người online cùng tên: tên được so không phân biệt hoa thường, dấu và khoảng trắng (“Bình” = “binh”), nếu đang có người dùng thì phải chọn tên khác; người đó rời đi thì tên được dùng lại. Hiếm khi hai người bấm **Vào phòng** cùng một lúc với cùng một tên, một người sẽ tự được đổi thành “Bình (2)” và có thông báo. Chưa nhập tên thì trang không gửi gì lên máy chủ, chỉ xem danh sách. **🙈 Ẩn mình** xoá bạn khỏi phòng và xoá các bài bạn đã nộp khỏi bảng theo dõi (chỉ trong cùng tab, vì đóng tab là mất mã người). Mã nằm ở `online.js` (giao diện `online.css`, cấu hình `online-config.js`), tải khi mở tab Thực hành hoặc Thi thử.
 
 Nếu `databaseURL` để trống, đây là chế độ thử: chỉ các tab trong cùng một trình duyệt thấy nhau (dùng BroadcastChannel; mỗi tab là một người). Muốn người ở máy khác thấy nhau thì cần một Firebase Realtime Database (gói miễn phí là đủ):
 
 1. Vào [console.firebase.google.com](https://console.firebase.google.com), tạo project. Analytics không cần.
 2. **Build → Realtime Database → Create database**: chọn vùng (ví dụ Singapore `asia-southeast1`), chọn **Start in locked mode**.
-3. Mở tab **Rules**, dán luật dưới đây rồi bấm **Publish**. Luật này chỉ cho đọc và ghi nhánh `/online`, và chỉ nhận đúng các trường `n` (tên), `r` (phòng `game`/`exam`), `w` (chỗ đang làm), `st` (sao, hoặc số câu đúng sau khi nộp), `q` (câu đang làm), `qn` (số câu / số sao tối đa), `f` (đã nộp), `p` (đạt), `gs` (sau khi nộp: số câu đúng từng phần và số thứ tự các câu sai; không bắt buộc), `t` (giờ máy chủ):
+3. Mở tab **Rules**, dán luật dưới đây rồi bấm **Publish**. Luật này chỉ cho đọc và ghi nhánh `/online` (và `/results`, xem dưới), và chỉ nhận đúng các trường `n` (tên), `r` (phòng `game`/`exam`), `w` (chỗ đang làm), `st` (sao, hoặc số câu đúng sau khi nộp), `q` (câu đang làm), `qn` (số câu / số sao tối đa), `f` (đã nộp), `p` (đạt), `gs` (sau khi nộp: số câu đúng từng phần và số thứ tự các câu sai; không bắt buộc), `t` (giờ máy chủ):
 
    ```json
    {
@@ -88,18 +88,35 @@ Nếu `databaseURL` để trống, đây là chế độ thử: chỉ các tab t
            "t": { ".validate": "newData.val() === now" },
            "$other": { ".validate": false }
          }
+       },
+       "results": {
+         ".read": true,
+         "$k": {
+           ".write": "$k.matches(/^[a-z0-9]{8,24}-[a-z0-9]{1,8}$/)",
+           ".validate": "newData.hasChildren(['n', 'w', 'st', 'qn', 'p', 't'])",
+           "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
+           "w": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60" },
+           "st": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
+           "qn": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
+           "p": { ".validate": "newData.val() === 0 || newData.val() === 1" },
+           "gs": { ".validate": "newData.isString() && newData.val().length <= 2000" },
+           "t": { ".validate": "newData.val() === now" },
+           "$other": { ".validate": false }
+         }
        }
      }
    }
    ```
 
+   Nhánh `/results` giữ bài đã nộp trong ngày (tới 0h giờ Việt Nam) cho bảng theo dõi: mỗi người, mỗi đề một mục `<mã người>-<băm tên đề>` gồm tên, đề, số câu đúng, số câu, đạt, kết quả theo phần và giờ nộp. Chưa thêm nhánh này thì trang vẫn chạy, chỉ là bảng theo dõi không còn giữ người đã thoát.
+
 4. Chép địa chỉ database ở đầu tab **Data** (dạng `https://<project>-default-rtdb.asia-southeast1.firebasedatabase.app`) vào `databaseURL` trong `online-config.js`.
 
-Trang gọi thẳng REST API của Firebase: nghe thay đổi bằng `EventSource`, ghi bằng `fetch`. Vì vậy không cần tải SDK, và mở `file://` vẫn chạy. REST không tự xoá người đã tắt máy, nên mỗi trang gửi lại trạng thái mỗi 20 giây; ai im quá 70 giây thì không còn hiện trong danh sách. Khi rời tab hoặc đóng trang, trang tự xoá mục của mình. Không có đăng nhập: ai biết địa chỉ database cũng ghi được vào `/online` (luật trên chỉ giới hạn hình dạng dữ liệu), nên điểm trong danh sách là để vui, không phải bảng xếp hạng chính thức.
+Trang gọi thẳng REST API của Firebase: nghe thay đổi bằng `EventSource`, ghi bằng `fetch`. Vì vậy không cần tải SDK, và mở `file://` vẫn chạy. REST không tự xoá người đã tắt máy, nên mỗi trang gửi lại trạng thái mỗi 20 giây; ai im quá 70 giây thì không còn hiện trong danh sách. Khi rời tab hoặc đóng trang, trang tự xoá mục của mình ở `/online`. Bài đã nộp ở `/results` thì ở lại: bảng theo dõi hiện nó tới 0h đêm đó (giờ Việt Nam, mọi máy như nhau), sau đó trình duyệt nào đang mở tab Thi thử thấy mục của hôm trước (quá 0h hơn một tiếng, chừa lệch đồng hồ) sẽ xoá nó (Firebase không tự xoá theo thời gian). Không có đăng nhập: ai biết địa chỉ database cũng ghi được vào `/online` và `/results` (luật trên chỉ giới hạn hình dạng dữ liệu), nên điểm trong danh sách là để vui, không phải bảng xếp hạng chính thức.
 
 ## Thi thử
 
-Tab **🎓 Thi thử** (địa chỉ `#/thi-thu`, hoặc `#/thi-thu/<mã-chủ-đề>`) là một đề tính giờ cho cả chủ đề: tối đa 20 câu, 60 giây mỗi câu, lấy từ câu trắc nghiệm viết tay và câu “chọn lệnh” của mọi bài trong chủ đề, chia đều theo bài. Chọn đáp án chưa báo đúng sai, được đổi và quay lại câu trước; hết giờ thì tự nộp. Nộp xong mới chấm: điểm, kết quả theo từng bài (link ôn lại) và xem lại từng câu kèm giải thích. Đúng từ 80% là đạt; điểm cao nhất lưu trong `localStorage` (khoá `htb-exam`). Phím tắt: `1`–`4` / `A`–`D` chọn đáp án, `←` `→` sang câu trước / sau.
+Tab **🎓 Thi thử** (địa chỉ `#/thi-thu`, hoặc `#/thi-thu/<mã-chủ-đề>`) là một đề tính giờ cho cả chủ đề: tối đa 20 câu, 60 giây mỗi câu, lấy từ câu trắc nghiệm viết tay và câu “chọn lệnh” của mọi bài trong chủ đề, chia đều theo bài. Chọn đáp án chưa báo đúng sai, được đổi và quay lại câu trước; hết giờ thì tự nộp. Nộp xong mới chấm: điểm, kết quả theo từng bài (link ôn lại) và xem lại từng câu kèm giải thích. Đúng từ 80% là đạt; điểm cao nhất lưu trong `localStorage` (khoá `htb-exam`). Bài nộp gần nhất của mỗi đề (câu hỏi, đáp án đã chọn, đánh dấu) lưu ở `localStorage["htb-exam-last"]`: trang giới thiệu đề có nút **📋 Xem lại bài lần trước** mở lại đúng trang kết quả đó (làm lại đề thì ghi đè). Dữ liệu này chỉ nằm trên trình duyệt của bạn, không gửi đi đâu. Phím tắt: `1`–`4` / `A`–`D` chọn đáp án, `←` `→` sang câu trước / sau.
 
 ### Đề KCNA
 
@@ -110,7 +127,7 @@ Trong tab Thi thử còn có **đề luyện thi KCNA** (`#/thi-thu/kcna/<số �
 - `fig` là sơ đồ minh hoạ trong phần giải thích: `{ cols: [[id…]…], nodes: { id: [icon, nhãn ≤14, phụ ≤17] }, arrows: [[từ, tới, nhãn?, req|res|hs|fail]], caption? }`. Các hộp xếp theo cột từ trái sang phải, gói tin chạy lần lượt trên mũi tên.
 - Thông tin đề (số câu, thời gian, điểm đạt, số đề cố định, các domain và tỉ trọng) ở `window.EXAMS` trong `catalog.js`. Đề số k luôn ra cùng bộ câu (xáo có hạt giống); “Đề ngẫu nhiên” bốc mới mỗi lần.
 - Nút **VI / EN** đổi ngôn ngữ cả đề (câu hỏi, đáp án, giải thích, sơ đồ và chữ giao diện của đề) ở trang giới thiệu, lúc đang làm và trang kết quả; bài làm giữ nguyên. Lựa chọn lưu ở `localStorage["htb-exam-lang"]`.
-- Khi làm: đánh dấu câu (`F`), câu nhiều đáp án ghi rõ “Chọn 2/3” / “Choose 2/3”. Bài đang làm lưu ở `localStorage["htb-exam-run"]`, tải lại trang vẫn làm tiếp được. Nộp xong mới xem điểm theo domain, đáp án đúng, giải thích từng lựa chọn và sơ đồ.
+- Khi làm: đánh dấu câu (`F`), câu nhiều đáp án ghi rõ “Chọn 2/3” / “Choose 2/3”. Bài đang làm (cả đề KCNA lẫn đề theo chủ đề) lưu ở `localStorage["htb-exam-run"]`: tải lại trang, đóng tab hay tắt Chrome vẫn bấm **⏯ Làm tiếp** được tới khi hết giờ (đồng hồ vẫn chạy lúc tắt máy). Nộp xong mới xem điểm theo domain, đáp án đúng, giải thích từng lựa chọn và sơ đồ.
 - Câu hỏi được lấy từ bộ đề luyện tập tại kcna.vercel.app, dịch sang tiếng Việt, kiểm lại đáp án theo tài liệu Kubernetes / CNCF hiện hành và viết thêm giải thích.
 
 ## Thêm một bài

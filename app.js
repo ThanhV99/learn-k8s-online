@@ -884,6 +884,8 @@
       split: (t, n) => `${t} ${n} câu`,
       keys: "Phím tắt: <kbd>1</kbd>–<kbd>5</kbd> / <kbd>A</kbd>–<kbd>E</kbd> chọn đáp án, <kbd>←</kbd> <kbd>→</kbd> sang câu trước / sau, <kbd>F</kbd> đánh dấu câu để xem lại.",
       resume: t => `⏯ Làm tiếp (còn ${t}) →`, restart: "Bỏ bài cũ, làm lại từ đầu", start: "Bắt đầu thi →",
+      last: (r, n, d) => `📋 Xem lại bài lần trước (${r}/${n} · ${d})`,
+      pastNote: d => `📋 Đây là bài bạn nộp lúc ${d}, lưu trên trình duyệt này (người khác không thấy đáp án bạn chọn).`,
       timeLeft: "Thời gian còn lại", answered: "Đã làm", submit: "Nộp bài ✓", confirm: m => `Còn ${m} câu chưa làm · bấm lần nữa để nộp`,
       qNo: (i, n) => `Câu ${i}/${n}`, flag: "🚩 Đánh dấu", flagTitle: "Đánh dấu để xem lại (F)", prev: "← Câu trước", next: "Câu sau →",
       pick: n => `Chọn ${n} đáp án.`, grid: "Danh sách câu", gridQ: k => `Câu ${k}`, gridDone: " (đã làm)", gridFlag: " (đánh dấu)",
@@ -909,6 +911,8 @@
       split: (t, n) => `${t} ${n}`,
       keys: "Shortcuts: <kbd>1</kbd>–<kbd>5</kbd> / <kbd>A</kbd>–<kbd>E</kbd> pick an answer, <kbd>←</kbd> <kbd>→</kbd> previous / next question, <kbd>F</kbd> flag for review.",
       resume: t => `⏯ Resume (${t} left) →`, restart: "Discard and start over", start: "Start exam →",
+      last: (r, n, d) => `📋 Review last attempt (${r}/${n} · ${d})`,
+      pastNote: d => `📋 This is the attempt you submitted at ${d}, saved in this browser (nobody else sees your answers).`,
       timeLeft: "Time left", answered: "Answered", submit: "Submit ✓", confirm: m => `${m} unanswered · click again to submit`,
       qNo: (i, n) => `Question ${i}/${n}`, flag: "🚩 Flag", flagTitle: "Flag for review (F)", prev: "← Previous", next: "Next →",
       pick: n => `Choose ${n}.`, grid: "Questions", gridQ: k => `Question ${k}`, gridDone: " (answered)", gridFlag: " (flagged)",
@@ -1010,7 +1014,7 @@
           <span class="topic-icon" aria-hidden="true">${scoreOk(t.id, PASS) ? "🏅" : t.icon}</span>
           <span class="topic-title">${esc(t.title)}</span>
           <span class="topic-sum">${ls.length} bài, khoảng ${n} câu, ${Math.round(n * TOPIC_SEC / 60)} phút.</span>
-          <span class="chips"><span class="chip steps">✍️ ~${n} câu</span>${bestChip(t.id)}</span>
+          <span class="chips"><span class="chip steps">✍️ ~${n} câu</span>${savedRun(t.id) ? `<span class="chip time">⏸ đang làm dở</span>` : ""}${bestChip(t.id)}</span>
         </a>`;
       }).join("")}</div>`;
     examOnline({ w: "" }, [examPanel]);
@@ -1030,6 +1034,7 @@
         <div class="exam-nav">
           ${c.resume ? `<button class="btn go" id="exam-resume">${tr("resume", fmtTime(c.resume))}</button>` : ""}
           <button class="btn ${c.resume ? "" : "go"}" id="exam-start">${c.resume ? tr("restart") : tr("start")}</button>
+          ${c.last ? `<button class="btn" id="exam-last">${tr("last", c.last.r, c.last.n, fmtWhen(c.last.at))}</button>` : ""}
         </div>
       </section>`;
   }
@@ -1074,16 +1079,26 @@
         "Chưa báo đúng sai khi chọn: được đổi đáp án và quay lại câu trước tới lúc nộp.",
         "Đúng từ 80% là đạt. Nộp xong được xem lại từng câu kèm giải thích và link về đúng bước trong bài."],
       extra: notDone ? `<p class="muted">Bạn còn ${notDone}/${ls.length} bài chưa học xong trong chủ đề này. Vẫn thi được, nhưng nên học hết trước.</p>` : "",
+      last: lastRun(t.id),
+      resume: savedRun(t.id) ? Math.ceil((savedRun(t.id).endAt - Date.now()) / 1000) : 0,
     });
     const label = `Thi thử ${t.title}`;
     examOnline({ w: label }, [examPanel]);
-    const start = () => runExam({
-      key: t.id, label, crumbs, qs: makeTopicExam(ls), sec: n * TOPIC_SEC, pass: PASS, groupLabel: "Bài",
+    const cfg = qs => ({
+      key: t.id, label, crumbs, qs, sec: n * TOPIC_SEC, pass: PASS, groupLabel: "Bài", persist: true,
       groups: ls.map(l => ({ id: l.title, title: l.title, href: `#/${l.id}/1` })),
       back: { href: `#/${TOPIC_ROUTE}/${t.id}`, label: `Về chủ đề ${t.title}` }, again: start,
     });
+    const start = () => runExam(cfg(makeTopicExam(ls)));
     $("#exam-start").onclick = withName(start);
-    $("#exam-start").focus({ preventScroll: true });
+    const saved = savedRun(t.id);
+    if (saved) {
+      $("#exam-resume").onclick = withName(() => Array.isArray(saved.qs) && saved.qs.every(q => q && Array.isArray(q.options))
+        ? runExam(cfg(saved.qs), saved) : (clearRun(t.id), start()));
+    }
+    const last = lastRun(t.id);
+    if (last) $("#exam-last").onclick = () => reviewRun(cfg(last.qs), last);
+    $(saved ? "#exam-resume" : "#exam-start").focus({ preventScroll: true });
   }
   // chờ tải xong; lỗi hoặc người dùng đã đi trang khác thì trả về false
   async function loadAll(promises, crumbs) {
@@ -1195,13 +1210,39 @@
       link: l ? { href: `#/${l.id}/1`, label: tr("lesson", l.title) } : null,
     };
   }
-  // đề KCNA đang làm dở được lưu lại (tải lại trang / lỡ đóng tab vẫn làm tiếp được tới khi hết giờ)
+  // Đề đang làm dở (KCNA và đề theo chủ đề) được lưu lại: tải lại trang, đóng tab hay tắt Chrome vẫn làm tiếp được
+  // tới khi hết giờ. { [key]: { key, qs, ans, flags, i, started, endAt } }; bản cũ chỉ lưu một đề { key, … }.
   const RUN_KEY = "htb-exam-run";
-  function savedRun(key) {
-    const r = store.get(RUN_KEY, null);
-    return r && r.key === key && r.endAt > Date.now() ? r : null;
+  function runs() {
+    const r = store.get(RUN_KEY, null) || {}, all = r.key ? { [r.key]: r } : r, now = Date.now();
+    for (const k in all) if (!all[k] || !(all[k].endAt > now)) delete all[k];   // hết giờ: bỏ
+    return all;
   }
-  const clearRun = () => { try { localStorage.removeItem(RUN_KEY); } catch { /* bỏ qua */ } };
+  const savedRun = key => runs()[key] || null;
+  const clearRun = key => { const all = runs(); delete all[key]; store.set(RUN_KEY, all); };
+  // Bài nộp gần nhất của mỗi đề (chỉ trên trình duyệt này, có cả đáp án đã chọn nên không bao giờ gửi đi):
+  // { [key]: { qs, ans, flags, used, timeout, at, r, n } }. Đề KCNA lưu [id, thứ tự đáp án] để đổi VI / EN vẫn được;
+  // đề theo chủ đề sinh ngẫu nhiên nên lưu nguyên câu.
+  const LAST_KEY = "htb-exam-last";
+  const lastRun = key => { const r = (store.get(LAST_KEY, {}) || {})[key]; return r && Array.isArray(r.qs) && Array.isArray(r.ans) ? r : null; };
+  const forgetRun = key => { const all = store.get(LAST_KEY, {}) || {}; delete all[key]; store.set(LAST_KEY, all); };
+  function saveLast() {
+    const all = store.get(LAST_KEY, {}) || {};
+    all[exam.key] = { qs: exam.qs.map(q => q.bank ? [q.id, q.order] : q), ans: exam.ans, flags: exam.flags, used: exam.used,
+      timeout: exam.timeout, at: Date.now(), r: exam.result.r, n: exam.qs.length };
+    store.set(LAST_KEY, all);
+  }
+  const fmtWhen = t => { const d = new Date(t), z = v => String(v).padStart(2, "0"); return `${z(d.getHours())}:${z(d.getMinutes())} ${z(d.getDate())}/${z(d.getMonth() + 1)}`; };
+  // mở lại trang kết quả của bài đã lưu (không tính điểm lại, không báo "vừa nộp" cho người khác)
+  function reviewRun(cfg, last) {
+    stopExam();
+    exam = { ...cfg, ans: last.ans, flags: last.flags || [], i: 0, done: true, used: last.used || 0, timeout: !!last.timeout, past: last.at };
+    exam.result = { ok: exam.qs.map((q, k) => isRight(q, exam.ans[k] || [])), r: 0 };
+    exam.result.r = exam.result.ok.filter(Boolean).length;
+    langRerender = () => exam && renderResults();
+    renderResults();
+    window.scrollTo({ top: 0 });
+  }
 
   async function showKcnaIntro(slug) {
     if (!KCNA) return showExamHome();
@@ -1222,6 +1263,7 @@
       summary: setNo ? tr("sumFixed") : tr("sumRandom"),
       rules: tr("rules", KCNA.questions, KCNA.minutes, KCNA.domains.map((d, i) => tr("split", esc(d.title), quota[i])).join(", "), Math.round(KCNA.pass * 100)),
       resume: saved ? Math.ceil((saved.endAt - Date.now()) / 1000) : 0,
+      last: lastRun(key),
     });
     // chữ phụ thuộc ngôn ngữ (crumbs, nhãn nút quay lại) tính lại mỗi lần vẽ nên đổi VI / EN giữa chừng vẫn đúng
     const label = setNo ? `KCNA · Đề ${setNo}` : "KCNA · Đề ngẫu nhiên";
@@ -1236,9 +1278,15 @@
     $("#exam-start").onclick = withName(start);
     if (saved) $("#exam-resume").onclick = withName(() => {
       const qs = saved.qs.map(([id, order]) => kcnaById(id) && kcnaQuestion(kcnaById(id), order));
-      if (qs.some(q => !q)) { clearRun(); return start(); }  // ngân hàng câu đã đổi: không khôi phục được
+      if (qs.some(q => !q)) { clearRun(key); return start(); }  // ngân hàng câu đã đổi: không khôi phục được
       runExam(cfg(qs), saved);
     });
+    const last = lastRun(key);
+    if (last) $("#exam-last").onclick = () => {
+      const qs = last.qs.map(([id, order]) => kcnaById(id) && kcnaQuestion(kcnaById(id), order));
+      if (qs.some(q => !q)) { forgetRun(key); return showKcnaIntro(slug); }  // ngân hàng câu đã đổi
+      reviewRun(cfg(qs), last);
+    };
     $(saved ? "#exam-resume" : "#exam-start").focus({ preventScroll: true });
   }
 
@@ -1257,8 +1305,11 @@
   }
   function saveRun() {
     if (!exam.persist || exam.done) return;
-    store.set(RUN_KEY, { key: exam.key, qs: exam.qs.map(q => [q.id, q.order]), ans: exam.ans, flags: exam.flags,
-      i: exam.i, started: exam.started, endAt: exam.endAt });
+    // KCNA: [id, thứ tự đáp án] (đổi VI / EN vẫn được); đề theo chủ đề sinh ngẫu nhiên nên lưu nguyên câu
+    const all = runs();
+    all[exam.key] = { key: exam.key, qs: exam.qs.map(q => q.bank ? [q.id, q.order] : q), ans: exam.ans, flags: exam.flags,
+      i: exam.i, started: exam.started, endAt: exam.endAt };
+    store.set(RUN_KEY, all);
   }
   const examLeft = () => Math.max(0, Math.ceil((exam.endAt - Date.now()) / 1000));
   function tickExam() {
@@ -1331,10 +1382,11 @@
     if (!force && missing && !exam.confirm) { exam.confirm = true; return renderExam(); }
     clearInterval(exam.timer);
     exam.done = true;
-    if (exam.persist) clearRun();
+    if (exam.persist) clearRun(exam.key);
     exam.used = Math.min(exam.sec, Math.round((Date.now() - exam.started) / 1000));
     exam.timeout = force;
     scoreExam();
+    saveLast();
     renderResults();
     window.scrollTo({ top: 0 });
   }
@@ -1453,7 +1505,7 @@
       const ks = exam.qs.map((q, k) => q.group === g.id ? k : -1).filter(k => k >= 0);
       return { g, total: ks.length, right: ks.filter(k => ok[k]).length };
     }).filter(x => x.total);
-    if (!exam.persist) byGroup.sort((a, b) => a.right / a.total - b.right / b.total);
+    if (!exam.bilingual) byGroup.sort((a, b) => a.right / a.total - b.right / b.total);
     // phân loại từng câu để lọc khi xem lại: đúng / sai / bỏ trống
     const rvKind = k => ok[k] ? "ok" : exam.ans[k].length ? "bad" : "bad skip";
     const review = k => {
@@ -1478,6 +1530,7 @@
       <div class="lesson-head"><h1>${tr("resTitle")}</h1>
         <div class="chips"><span class="chip steps">${tr("resQ", r, n)}</span><span class="chip time">⏱ ${fmtTime(exam.used)}</span>${bestChip(exam.key)}${exam.bilingual ? langSwitch() : ""}</div></div>
       <section class="step-card">
+        ${exam.past ? `<p class="takeaway">${tr("pastNote", fmtWhen(exam.past))}</p>` : ""}
         ${timeout ? `<p class="takeaway bad">${tr("timeout")}</p>` : ""}
         <p><span class="big-score">${pct}%</span> ${pct === 100 ? tr("perfect") : pass ? tr("passMsg") : tr("failMsg", Math.round(exam.pass * 100))}</p>
         <table class="exam-table"><thead><tr><th>${val(exam.groupLabel)}</th><th>${tr("colRight")}</th><th></th></tr></thead><tbody>${byGroup.map(x => {
@@ -1505,7 +1558,8 @@
       const title = String(val(g.title)).replace(/[|;]/g, "/").slice(0, 40);
       return ks.length ? `${title}|${ks.filter(k => ok[k]).length}|${ks.length}|${ks.filter(k => !ok[k]).map(k => k + 1).join(" ")}` : "";
     }).filter(Boolean).join(";");
-    examOnline({ w: exam.label, f: 1, st: r, qn: n, p: pass ? 1 : 0, gs }, [examPanel]);
+    // xem lại bài cũ: chỉ báo "đang xem đề", không gửi lại kết quả như bài vừa nộp
+    examOnline(exam.past ? { w: exam.label } : { w: exam.label, f: 1, st: r, qn: n, p: pass ? 1 : 0, gs }, [examPanel]);
     if (figObserver) document.querySelectorAll("#browse .exam-fig svg").forEach(s => figObserver.observe(s));
     else document.querySelectorAll("#browse .exam-fig svg").forEach(playFig);
     const match = (f, li) => f === "all" || (f === "wrong" ? li.matches(".bad:not(.skip)") : f === "skip" ? li.matches(".skip")
