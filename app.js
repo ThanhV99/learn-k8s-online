@@ -12,6 +12,10 @@
   const reduceDecor = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const lessons = window.LESSONS, modules = window.MODULES, topics = window.TOPICS;
   const QUIZ_ROUTE = "kiem-tra", TOPIC_ROUTE = "chu-de", EXAM_ROUTE = "thi-thu", GAME_ROUTE = "thuc-hanh";
+  // Tab Thực hành đang phát triển: tạm khoá (ẩn nút tab, mở #/thuc-hanh thì về trang chủ).
+  // Mở lại trên máy mình để làm tiếp: localStorage.setItem("htb-dev", "1") trong console. Bỏ khoá hẳn: GAME_LOCKED = false.
+  const GAME_LOCKED = true;
+  const gameOpen = () => { try { return !GAME_LOCKED || localStorage.getItem("htb-dev") === "1"; } catch { return !GAME_LOCKED; } };
 
   // ---------- chủ đề ⊃ nhóm bài ⊃ bài ----------
   const moduleOf = l => modules.find(m => m.id === l.module);
@@ -935,6 +939,7 @@
     if (exam) clearInterval(exam.timer);
     exam = null;
     if (window.HTB_GAME) HTB_GAME.stop();
+    if (window.HTB_ONLINE) HTB_ONLINE.leave();
   }
   // đang làm dở: hỏi trước khi đóng / tải lại trang (đề KCNA còn được lưu lại để làm tiếp)
   addEventListener("beforeunload", e => { if (exam && !exam.done) e.preventDefault(); });
@@ -995,6 +1000,7 @@
     $("#browse").innerHTML = `<div class="crumbs">🎓 Thi thử</div>
       <h1>Thi thử</h1>
       <p class="lesson-summary">Đề tính giờ, làm hết rồi nộp. Nộp xong mới chấm điểm và xem lại từng câu kèm giải thích chi tiết.</p>
+      <section class="step-card on-panel"></section>
       ${kcnaCards()}
       <h2 class="exam-h2">📚 Theo chủ đề trên site</h2>
       <p class="lesson-summary">Trộn câu hỏi của mọi bài trong chủ đề, đúng từ 80% là đạt.</p>
@@ -1007,6 +1013,7 @@
           <span class="chips"><span class="chip steps">✍️ ~${n} câu</span>${bestChip(t.id)}</span>
         </a>`;
       }).join("")}</div>`;
+    examOnline({ w: "" }, [examPanel]);
   }
 
   // khung giới thiệu đề + nút bắt đầu (chưa tính giờ); cfg: {crumbs, title, chips, summary, rules[], extra, start, resume}
@@ -1014,6 +1021,7 @@
     return `${c.crumbs}
       <div class="lesson-head"><h1>${c.title}</h1><div class="chips">${c.chips}${c.bilingual ? langSwitch() : ""}</div></div>
       <p class="lesson-summary">${c.summary}</p>
+      <section class="step-card on-panel"></section>
       <section class="step-card exam-rules">
         <ul>${c.rules.map(r => `<li>${r}</li>`).join("")}
           <li>${tr("keys")}</li>
@@ -1067,12 +1075,14 @@
         "Đúng từ 80% là đạt. Nộp xong được xem lại từng câu kèm giải thích và link về đúng bước trong bài."],
       extra: notDone ? `<p class="muted">Bạn còn ${notDone}/${ls.length} bài chưa học xong trong chủ đề này. Vẫn thi được, nhưng nên học hết trước.</p>` : "",
     });
+    const label = `Thi thử ${t.title}`;
+    examOnline({ w: label }, [examPanel]);
     const start = () => runExam({
-      key: t.id, crumbs, qs: makeTopicExam(ls), sec: n * TOPIC_SEC, pass: PASS, groupLabel: "Bài",
+      key: t.id, label, crumbs, qs: makeTopicExam(ls), sec: n * TOPIC_SEC, pass: PASS, groupLabel: "Bài",
       groups: ls.map(l => ({ id: l.title, title: l.title, href: `#/${l.id}/1` })),
       back: { href: `#/${TOPIC_ROUTE}/${t.id}`, label: `Về chủ đề ${t.title}` }, again: start,
     });
-    $("#exam-start").onclick = start;
+    $("#exam-start").onclick = withName(start);
     $("#exam-start").focus({ preventScroll: true });
   }
   // chờ tải xong; lỗi hoặc người dùng đã đi trang khác thì trả về false
@@ -1102,6 +1112,38 @@
       document.head.appendChild(tag);
     });
   }
+  function loadStyle(href) {
+    return new Promise((resolve, reject) => {
+      const tag = document.createElement("link");
+      tag.rel = "stylesheet"; tag.href = href;
+      tag.onload = resolve;
+      tag.onerror = () => { tag.remove(); reject(new Error(href)); };
+      document.head.appendChild(tag);
+    });
+  }
+  // "Ai đang chơi / Ai đang thi" (online.js, online-config.js, online.css): tải khi mở tab Thực hành hoặc Thi thử.
+  // Tải lỗi thì bỏ qua: các tab vẫn chạy, chỉ không có danh sách người đang online.
+  let onlineLoading = null;
+  const loadOnline = () => onlineLoading ||= Promise.all([loadStyle("online.css"),
+    loadScript("online-config.js").then(() => loadScript("online.js"))]).catch(() => { onlineLoading = null; });
+  // phòng thi: gửi trạng thái của mình (xem đầu online.js) và gắn các ô danh sách [selector, opts] trong #browse;
+  // bỏ qua nếu người dùng đã sang trang khác trong lúc tải
+  function examOnline(state, mounts) {
+    const tk = navToken;
+    loadOnline().then(() => {
+      if (tk !== navToken || mode !== "exam" || !window.HTB_ONLINE) return;
+      HTB_ONLINE.enter("exam", state);
+      for (const [sel, opts] of mounts) { const el = $(sel); if (el) HTB_ONLINE.mount(el, { room: "exam", ...opts }); }
+    });
+  }
+  const examPanel = [".on-panel", {}], examMini = [".on-mini", { compact: true }];
+  // Vào phòng thi bắt buộc có tên: chưa nhập thì nhắc ở ô "Ai đang thi" thay vì bắt đầu.
+  // online.js tải lỗi thì không có ô nhập tên để hỏi, nên vẫn cho làm bài.
+  const withName = fn => async () => {
+    await loadOnline();
+    if (window.HTB_ONLINE && !HTB_ONLINE.hasName()) return HTB_ONLINE.askName("Nhập tên rồi bấm Vào phòng để bắt đầu thi.");
+    fn();
+  };
   const loadKcna = () => KCNA.domains.map(d => kcnaLoading[d.id] ||= loadScript(`kcna/${d.id}.js`)
     .then(() => { if (!window.KCNA_DATA[d.id]) throw new Error(d.id); })
     .catch(e => { delete kcnaLoading[d.id]; throw e; }));
@@ -1182,19 +1224,21 @@
       resume: saved ? Math.ceil((saved.endAt - Date.now()) / 1000) : 0,
     });
     // chữ phụ thuộc ngôn ngữ (crumbs, nhãn nút quay lại) tính lại mỗi lần vẽ nên đổi VI / EN giữa chừng vẫn đúng
+    const label = setNo ? `KCNA · Đề ${setNo}` : "KCNA · Đề ngẫu nhiên";
+    examOnline({ w: label }, [examPanel]);
     const cfg = qs => ({
-      key, qs, sec: KCNA.minutes * 60, pass: KCNA.pass, persist: true, bilingual: true,
+      key, label, qs, sec: KCNA.minutes * 60, pass: KCNA.pass, persist: true, bilingual: true,
       crumbs: () => crumbsHtml([`${esc(KCNA.title)}`, `<b>${tr("setName", setNo)}</b>`]), groupLabel: () => tr("domain"),
       groups: KCNA.domains.map(d => ({ id: d.id, title: `${d.title} (${d.weight}%)` })),
       back: { href: `#/${EXAM_ROUTE}`, label: () => tr("otherSets") }, again: start,
     });
     const start = () => runExam(cfg(kcnaPick(setNo).map(id => kcnaQuestion(kcnaById(id)))));
-    $("#exam-start").onclick = start;
-    if (saved) $("#exam-resume").onclick = () => {
+    $("#exam-start").onclick = withName(start);
+    if (saved) $("#exam-resume").onclick = withName(() => {
       const qs = saved.qs.map(([id, order]) => kcnaById(id) && kcnaQuestion(kcnaById(id), order));
       if (qs.some(q => !q)) { clearRun(); return start(); }  // ngân hàng câu đã đổi: không khôi phục được
       runExam(cfg(qs), saved);
-    };
+    });
     $(saved ? "#exam-resume" : "#exam-start").focus({ preventScroll: true });
   }
 
@@ -1239,6 +1283,7 @@
         ${exam.bilingual ? langSwitch() : ""}
         <button class="btn exam-submit ${exam.confirm ? "warn" : ""}" id="exam-submit">${exam.confirm ? tr("confirm", n - answered) : tr("submit")}</button>
       </div>
+      <p class="on-mini"></p>
       <section class="step-card exam-q">
         <div class="step-top"><b>${tr("qNo", exam.i + 1, n)}</b>
           <span class="exam-tools"><button class="chip-btn ${exam.flags[exam.i] ? "on" : ""}" id="exam-flag" title="${tr("flagTitle")}" aria-pressed="${exam.flags[exam.i]}">${tr("flag")}</button></span></div>
@@ -1260,6 +1305,7 @@
     $("#exam-submit").onclick = () => submitExam(false);
     $("#exam-flag").onclick = examFlag;
     saveRun();
+    examOnline({ w: exam.label, q: exam.i + 1, qn: n }, [examMini]);  // chỉ gửi đang ở câu nào, không gửi đáp án
   }
   // câu một đáp án: chọn là thay; câu nhiều đáp án: bấm để bật / tắt (tối đa đúng số cần chọn)
   function examPick(k) {
@@ -1444,6 +1490,7 @@
           <a class="btn go" href="${exam.back.href}">${esc(val(exam.back.label))} →</a>
         </div>
       </section>
+      <section class="step-card on-panel"></section>
       <h2 class="exam-h2" id="rv-top">${tr("rvH")}</h2>
       <p class="muted exam-rv-note">${tr("rvNote")}</p>
       <div class="exam-filter" role="group" aria-label="${tr("rvH")}">${filters.map(f =>
@@ -1451,7 +1498,8 @@
       <nav class="exam-grid rv" aria-label="${tr("grid")}">${idx.map(k =>
         `<button data-q="${k}" class="${rvKind(k)}${flags[k] ? " flag" : ""}" title="${tr("gridQ", k + 1)}">${k + 1}</button>`).join("")}</nav>
       <ol class="exam-review">${idx.map(review).join("")}</ol>`;
-    $("#exam-again").onclick = exam.again;
+    $("#exam-again").onclick = withName(exam.again);
+    examOnline({ w: exam.label, f: 1, st: r, qn: n, p: pass ? 1 : 0 }, [examPanel]);
     if (figObserver) document.querySelectorAll("#browse .exam-fig svg").forEach(s => figObserver.observe(s));
     else document.querySelectorAll("#browse .exam-fig svg").forEach(playFig);
     const match = (f, li) => f === "all" || (f === "wrong" ? li.matches(".bad:not(.skip)") : f === "skip" ? li.matches(".skip")
@@ -1506,8 +1554,13 @@
     else if (e.key === " " && !e.target.closest("button, a")) { e.preventDefault(); togglePlay(); }
   });
 
-  // ---------- tab Thực hành: mini game (game.js, tải khi mở tab lần đầu) ----------
+  // ---------- tab Thực hành: mini game (thư mục thuc-hanh/, tải khi mở tab lần đầu) ----------
+  // game.css, levels.js, nhân vật (fx/sheets.js + nhan-vat.js), đấu trường (dau-truong.js; gói fx/pixelfx.js tự tải khi cần) và "Ai đang chơi" (loadOnline) tải song song; game.js đọc dữ liệu từ levels.js nên tải sau cùng.
   let gameLoading = null;
+  const loadGame = () => Promise.all([loadStyle("thuc-hanh/game.css"), loadScript("thuc-hanh/levels.js"),
+    loadScript("thuc-hanh/fx/sheets.js"), loadScript("thuc-hanh/nhan-vat.js"), loadScript("thuc-hanh/dau-truong.js"),
+    loadOnline()])
+    .then(() => loadScript("thuc-hanh/game.js"));
   async function showGame(id) {
     leaveLesson();
     topic = null; mode = "game"; gameNavKey = id || null;
@@ -1516,7 +1569,7 @@
     if (!window.HTB_GAME) {
       $("#browse").innerHTML = `<div class="crumbs">🎮 Thực hành</div><p class="lesson-summary">Đang tải màn chơi…</p>`;
       renderNav();
-      try { await (gameLoading ||= loadScript("game.js")); }
+      try { await (gameLoading ||= loadGame()); }
       catch (e) {
         gameLoading = null;
         if (tk === navToken) $("#browse .lesson-summary").textContent = "⚠️ Không tải được màn chơi. Kiểm tra mạng rồi tải lại trang.";
@@ -1535,10 +1588,11 @@
     if (!a) showHome();
     else if (a === TOPIC_ROUTE) showTopic(b);
     else if (a === EXAM_ROUTE) b === "kcna" ? (c ? showKcnaIntro(c) : showExamHome()) : b ? showExamIntro(b) : showExamHome();
-    else if (a === GAME_ROUTE) showGame(b);
+    else if (a === GAME_ROUTE) gameOpen() ? showGame(b) : location.replace("#/");
     else if (a === QUIZ_ROUTE) startQuiz(b || (lesson && lesson.id));
     else go(a, (parseInt(b, 10) || 1) - 1);
   };
   addEventListener("hashchange", fromHash);
+  if (!gameOpen()) $("#tab-game").style.display = "none";
   fromHash();
 })();

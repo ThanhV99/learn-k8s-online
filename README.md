@@ -26,6 +26,8 @@ Bài được tính là đã học (dấu ✓) khi bấm “✓ Xong bài” ở
 | `catalog.js` | **danh mục bài**: nhóm bài (`MODULES`) và thông tin chung của từng bài (`LESSONS`: tên, tóm tắt, thời lượng, mức độ). Nạp ngay khi mở trang |
 | `lessons/<mã-bài>.js` | **nội dung một bài**: sơ đồ, các bước và câu trắc nghiệm viết tay. Chỉ tải khi mở bài đó (bài Kubernetes dựa theo https://kubernetes.io/docs/tutorials/) |
 | `kcna/<domain>.js` | **ngân hàng câu thi thử KCNA** theo domain. Chỉ tải khi mở đề KCNA |
+| `online.js`, `online.css`, `online-config.js` | ô **👥 Ai đang chơi / Ai đang thi** của tab Thực hành và Thi thử (qua Firebase Realtime Database, xem mục bên dưới). Chỉ tải khi mở hai tab đó |
+| `thuc-hanh/` | **tab Thực hành**: `levels.js` (dữ liệu màn chơi), `game.js` (luật, mô phỏng, giao diện), `game.css` (style riêng), `nhan-vat.js` (nhân vật pixel art thử nghiệm), `dau-truong.js` (hai nhân vật tự đánh nhau), dùng [pixelfx](https://github.com/patch-gg/pixelfx) (MIT) trong `fx/`: sprite sheet và bản đóng gói `pixelfx.js` (đóng gói lại bằng `node thuc-hanh/fx/dong-goi.mjs <bản-clone-pixelfx>`). Chỉ tải khi mở tab |
 | `fonts/` | font JetBrains Mono tự host (giấy phép OFL trong `fonts/OFL.txt`) |
 | `app.js` | bộ chạy: danh sách bài, vẽ sơ đồ SVG, chạy gói tin, lưu tiến độ, chế độ kiểm tra |
 
@@ -40,12 +42,59 @@ Tab **✍️ Kiểm tra** (địa chỉ `#/kiem-tra/<mã-bài>`) dùng chung sơ
 
 ## Thực hành (mini game)
 
-Tab **🎮 Thực hành** (`#/thuc-hanh`, `#/thuc-hanh/<mã-màn>`) là các màn chơi trên sơ đồ, mã nằm trong `game.js` (tải khi mở tab lần đầu):
+> **Đang tạm khoá** vì còn đang phát triển: nút tab bị ẩn, mở `#/thuc-hanh` thì về trang chủ (`GAME_LOCKED` ở đầu `app.js`). Muốn mở trên máy mình để làm tiếp: chạy `localStorage.setItem("htb-dev", "1")` trong console rồi tải lại trang (xoá khoá đó để khoá lại). Mở cho mọi người: đặt `GAME_LOCKED = false`.
+
+Tab **🎮 Thực hành** (`#/thuc-hanh`, `#/thuc-hanh/<mã-màn>`) là các màn chơi trên sơ đồ, mã nằm trong thư mục `thuc-hanh/` (tải khi mở tab lần đầu): `levels.js` là dữ liệu màn chơi, `game.js` là luật, mô phỏng và giao diện, `game.css` là style riêng của tab:
 
 - **🏗️ Kiến trúc sư cụm**: kéo linh kiện (Ingress, Service, Deployment, StatefulSet, ConfigMap, Node) từ khay vào bản đồ, kéo dây từ chấm ● của hộp này sang hộp khác để nối, rồi bấm **🔍 Kiểm tra đường đi** (một gói tin dò đường, chỗ đứt tô đỏ kèm giải thích) hoặc **▶ Chạy thử** (các bài test như giờ cao điểm, node chết, lên version). Luật nối dây theo Kubernetes thật: Khách → Ingress → Service → Deployment, app gọi app khác qua Service, Deployment → ConfigMap là mount cấu hình. Màn dễ thì dây tự đặt selector; màn khó thì dây chỉ là ý định, phải tự đặt nhãn và selector cho khớp. Pod do scheduler tự xếp lên node. Mô phỏng theo luật đơn giản, không chạy Kubernetes thật.
 - **🚨 Trực ca đêm**: hệ thống đang lỗi; bấm các lệnh `kubectl` để xem kết quả, rồi chọn cách sửa.
 
-Mỗi màn tối đa 3 sao, số sao tốt nhất lưu trong `localStorage` (khoá `htb-game`). Nút **👀 Đáp án** hiện các bước giải và lời giải thích. Ở màn lắp ráp còn có nút **🧩 Lắp sẵn đáp án** lên bản đồ. Đã xem đáp án thì lần chơi đó chỉ tính 1 sao. Qua màn xong luôn hiện phần “Vì sao”. Thêm màn = thêm một mục vào mảng `LEVELS` trong `game.js`.
+Mỗi màn tối đa 3 sao, số sao tốt nhất lưu trong `localStorage` (khoá `htb-game`). Nút **👀 Đáp án** hiện các bước giải và lời giải thích. Ở màn lắp ráp còn có nút **🧩 Lắp sẵn đáp án** lên bản đồ. Đã xem đáp án thì lần chơi đó chỉ tính 1 sao. Qua màn xong luôn hiện phần “Vì sao”. Thêm màn = thêm một mục vào mảng `LEVELS` trong `thuc-hanh/levels.js`.
+
+### Ai đang chơi / Ai đang thi
+
+Ở đầu trang **Thực hành**, đầu trang **Thi thử** và trang giới thiệu từng đề có ô **👥 Ai đang chơi / Ai đang thi**. Nhập tên rồi bấm **Vào phòng** thì mọi người thấy nhau:
+
+- **Thực hành**: tên, màn đang mở, tổng số sao. Trong từng màn có dòng ngắn “Đang cùng chơi: …”.
+- **Thi thử**: tên, đề đang làm, đang ở câu nào (“✍️ Đang làm câu 7/60”); nộp xong thì số câu đúng và đạt hay chưa (“🏁 45/60 đúng · ✅ Đạt”). **Bắt buộc nhập tên mới làm bài được**: bấm Bắt đầu, Làm tiếp hay Làm lại khi chưa có tên thì trang nhắc nhập tên ở ô “Ai đang thi” (nằm ngay trên phần luật thi). Người khác **không bao giờ** thấy bạn chọn đáp án gì hay câu nào đúng, câu nào sai: những thứ đó không được gửi đi. Lúc đang làm bài có dòng ngắn “Đang cùng thi: …” dưới thanh đồng hồ; trang kết quả hiện cả danh sách để so kết quả.
+
+Có thông báo nhỏ ở góc màn hình khi có người vào phòng, bắt đầu làm một đề, nộp bài hoặc đạt thêm sao. Tên giống một tài khoản tạm, lưu theo phiên (`sessionStorage`): dùng chung cho cả hai tab của site trong cùng một tab trình duyệt, đóng tab là quên, mở tab mới là một người mới. Không có hai người online cùng tên: tên được so không phân biệt hoa thường, dấu và khoảng trắng (“Bình” = “binh”), nếu đang có người dùng thì phải chọn tên khác; người đó rời đi thì tên được dùng lại. Hiếm khi hai người bấm **Vào phòng** cùng một lúc với cùng một tên, một người sẽ tự được đổi thành “Bình (2)” và có thông báo. Chưa nhập tên thì trang không gửi gì lên máy chủ, chỉ xem danh sách. **🙈 Ẩn mình** xoá bạn khỏi phòng. Mã nằm ở `online.js` (giao diện `online.css`, cấu hình `online-config.js`), tải khi mở tab Thực hành hoặc Thi thử.
+
+Nếu `databaseURL` để trống, đây là chế độ thử: chỉ các tab trong cùng một trình duyệt thấy nhau (dùng BroadcastChannel; mỗi tab là một người). Muốn người ở máy khác thấy nhau thì cần một Firebase Realtime Database (gói miễn phí là đủ):
+
+1. Vào [console.firebase.google.com](https://console.firebase.google.com), tạo project. Analytics không cần.
+2. **Build → Realtime Database → Create database**: chọn vùng (ví dụ Singapore `asia-southeast1`), chọn **Start in locked mode**.
+3. Mở tab **Rules**, dán luật dưới đây rồi bấm **Publish**. Luật này chỉ cho đọc và ghi nhánh `/online`, và chỉ nhận đúng các trường `n` (tên), `r` (phòng `game`/`exam`), `w` (chỗ đang làm), `st` (sao, hoặc số câu đúng sau khi nộp), `q` (câu đang làm), `qn` (số câu / số sao tối đa), `f` (đã nộp), `p` (đạt), `t` (giờ máy chủ):
+
+   ```json
+   {
+     "rules": {
+       ".read": false,
+       ".write": false,
+       "online": {
+         ".read": true,
+         "$id": {
+           ".write": "$id.matches(/^[a-z0-9]{8,24}$/)",
+           ".validate": "newData.hasChildren(['n', 'r', 'w', 'st', 'q', 'qn', 'f', 'p', 't'])",
+           "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
+           "r": { ".validate": "newData.val() === 'game' || newData.val() === 'exam'" },
+           "w": { ".validate": "newData.isString() && newData.val().length <= 60" },
+           "st": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
+           "q": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
+           "qn": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
+           "f": { ".validate": "newData.val() === 0 || newData.val() === 1" },
+           "p": { ".validate": "newData.val() === 0 || newData.val() === 1" },
+           "t": { ".validate": "newData.val() === now" },
+           "$other": { ".validate": false }
+         }
+       }
+     }
+   }
+   ```
+
+4. Chép địa chỉ database ở đầu tab **Data** (dạng `https://<project>-default-rtdb.asia-southeast1.firebasedatabase.app`) vào `databaseURL` trong `online-config.js`.
+
+Trang gọi thẳng REST API của Firebase: nghe thay đổi bằng `EventSource`, ghi bằng `fetch`. Vì vậy không cần tải SDK, và mở `file://` vẫn chạy. REST không tự xoá người đã tắt máy, nên mỗi trang gửi lại trạng thái mỗi 20 giây; ai im quá 70 giây thì không còn hiện trong danh sách. Khi rời tab hoặc đóng trang, trang tự xoá mục của mình. Không có đăng nhập: ai biết địa chỉ database cũng ghi được vào `/online` (luật trên chỉ giới hạn hình dạng dữ liệu), nên điểm trong danh sách là để vui, không phải bảng xếp hạng chính thức.
 
 ## Thi thử
 
