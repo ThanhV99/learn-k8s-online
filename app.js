@@ -1305,7 +1305,7 @@
     $("#exam-submit").onclick = () => submitExam(false);
     $("#exam-flag").onclick = examFlag;
     saveRun();
-    examOnline({ w: exam.label, q: exam.i + 1, qn: n }, [examMini]);  // chỉ gửi đang ở câu nào, không gửi đáp án
+    examOnline({ w: exam.label, q: exam.i + 1, qn: n }, [examMini, ["#browse .exam-grid", { grid: true, w: exam.label }]]);  // chỉ gửi đang ở câu nào, không gửi đáp án
   }
   // câu một đáp án: chọn là thay; câu nhiều đáp án: bấm để bật / tắt (tối đa đúng số cần chọn)
   function examPick(k) {
@@ -1499,7 +1499,13 @@
         `<button data-q="${k}" class="${rvKind(k)}${flags[k] ? " flag" : ""}" title="${tr("gridQ", k + 1)}">${k + 1}</button>`).join("")}</nav>
       <ol class="exam-review">${idx.map(review).join("")}</ol>`;
     $("#exam-again").onclick = withName(exam.again);
-    examOnline({ w: exam.label, f: 1, st: r, qn: n, p: pass ? 1 : 0 }, [examPanel]);
+    // kết quả theo phần cho bảng theo dõi: "tên phần|đúng|tổng|các câu sai" (không gửi đáp án đã chọn)
+    const gs = exam.groups.map(g => {
+      const ks = exam.qs.map((q, k) => q.group === g.id ? k : -1).filter(k => k >= 0);
+      const title = String(val(g.title)).replace(/[|;]/g, "/").slice(0, 40);
+      return ks.length ? `${title}|${ks.filter(k => ok[k]).length}|${ks.length}|${ks.filter(k => !ok[k]).map(k => k + 1).join(" ")}` : "";
+    }).filter(Boolean).join(";");
+    examOnline({ w: exam.label, f: 1, st: r, qn: n, p: pass ? 1 : 0, gs }, [examPanel]);
     if (figObserver) document.querySelectorAll("#browse .exam-fig svg").forEach(s => figObserver.observe(s));
     else document.querySelectorAll("#browse .exam-fig svg").forEach(playFig);
     const match = (f, li) => f === "all" || (f === "wrong" ? li.matches(".bad:not(.skip)") : f === "skip" ? li.matches(".skip")

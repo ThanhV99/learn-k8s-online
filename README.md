@@ -56,7 +56,7 @@ Mỗi màn tối đa 3 sao, số sao tốt nhất lưu trong `localStorage` (kho
 Ở đầu trang **Thực hành**, đầu trang **Thi thử** và trang giới thiệu từng đề có ô **👥 Ai đang chơi / Ai đang thi**. Nhập tên rồi bấm **Vào phòng** thì mọi người thấy nhau:
 
 - **Thực hành**: tên, màn đang mở, tổng số sao. Trong từng màn có dòng ngắn “Đang cùng chơi: …”.
-- **Thi thử**: tên, đề đang làm, đang ở câu nào (“✍️ Đang làm câu 7/60”); nộp xong thì số câu đúng và đạt hay chưa (“🏁 45/60 đúng · ✅ Đạt”). **Bắt buộc nhập tên mới làm bài được**: bấm Bắt đầu, Làm tiếp hay Làm lại khi chưa có tên thì trang nhắc nhập tên ở ô “Ai đang thi” (nằm ngay trên phần luật thi). Người khác **không bao giờ** thấy bạn chọn đáp án gì hay câu nào đúng, câu nào sai: những thứ đó không được gửi đi. Lúc đang làm bài có dòng ngắn “Đang cùng thi: …” dưới thanh đồng hồ; trang kết quả hiện cả danh sách để so kết quả.
+- **Thi thử**: tên, đề đang làm, đang ở câu nào (“✍️ Đang làm câu 7/60”); nộp xong thì số câu đúng và đạt hay chưa (“🏁 45/60 đúng · ✅ Đạt”). Ở tab Thi thử có cột **🏆 Bảng theo dõi** bên phải (màn hình hẹp thì nằm dưới nội dung): xếp hạng người đã nộp theo điểm, rồi tới người đang làm theo câu đang làm. Bấm vào tên một người đã nộp để xem số câu đúng từng phần (domain KCNA, hoặc từng bài với đề theo chủ đề) và số thứ tự các câu sai / bỏ trống. **Bắt buộc nhập tên mới làm bài được**: bấm Bắt đầu, Làm tiếp hay Làm lại khi chưa có tên thì trang nhắc nhập tên ở ô “Ai đang thi” (nằm ngay trên phần luật thi). Người khác **không bao giờ** thấy bạn chọn đáp án gì; trước khi nộp cũng không ai biết câu nào bạn làm đúng hay sai. Sau khi nộp thì số thứ tự các câu sai được gửi đi để hiện trong bảng theo dõi. Lúc đang làm bài có dòng ngắn “Đang cùng thi: …” dưới thanh đồng hồ, và trên dãy ô số câu bên dưới đề, mỗi người đang làm **cùng đề** hiện một chấm tròn màu riêng có chữ cái đầu tên (“Nguyễn Văn Bình” → B) ở đúng ô câu họ đang làm, di chuyển theo khi họ chuyển câu; trang kết quả hiện cả danh sách để so kết quả.
 
 Có thông báo nhỏ ở góc màn hình khi có người vào phòng, bắt đầu làm một đề, nộp bài hoặc đạt thêm sao. Tên giống một tài khoản tạm, lưu theo phiên (`sessionStorage`): dùng chung cho cả hai tab của site trong cùng một tab trình duyệt, đóng tab là quên, mở tab mới là một người mới. Không có hai người online cùng tên: tên được so không phân biệt hoa thường, dấu và khoảng trắng (“Bình” = “binh”), nếu đang có người dùng thì phải chọn tên khác; người đó rời đi thì tên được dùng lại. Hiếm khi hai người bấm **Vào phòng** cùng một lúc với cùng một tên, một người sẽ tự được đổi thành “Bình (2)” và có thông báo. Chưa nhập tên thì trang không gửi gì lên máy chủ, chỉ xem danh sách. **🙈 Ẩn mình** xoá bạn khỏi phòng. Mã nằm ở `online.js` (giao diện `online.css`, cấu hình `online-config.js`), tải khi mở tab Thực hành hoặc Thi thử.
 
@@ -64,7 +64,7 @@ Nếu `databaseURL` để trống, đây là chế độ thử: chỉ các tab t
 
 1. Vào [console.firebase.google.com](https://console.firebase.google.com), tạo project. Analytics không cần.
 2. **Build → Realtime Database → Create database**: chọn vùng (ví dụ Singapore `asia-southeast1`), chọn **Start in locked mode**.
-3. Mở tab **Rules**, dán luật dưới đây rồi bấm **Publish**. Luật này chỉ cho đọc và ghi nhánh `/online`, và chỉ nhận đúng các trường `n` (tên), `r` (phòng `game`/`exam`), `w` (chỗ đang làm), `st` (sao, hoặc số câu đúng sau khi nộp), `q` (câu đang làm), `qn` (số câu / số sao tối đa), `f` (đã nộp), `p` (đạt), `t` (giờ máy chủ):
+3. Mở tab **Rules**, dán luật dưới đây rồi bấm **Publish**. Luật này chỉ cho đọc và ghi nhánh `/online`, và chỉ nhận đúng các trường `n` (tên), `r` (phòng `game`/`exam`), `w` (chỗ đang làm), `st` (sao, hoặc số câu đúng sau khi nộp), `q` (câu đang làm), `qn` (số câu / số sao tối đa), `f` (đã nộp), `p` (đạt), `gs` (sau khi nộp: số câu đúng từng phần và số thứ tự các câu sai; không bắt buộc), `t` (giờ máy chủ):
 
    ```json
    {
@@ -84,6 +84,7 @@ Nếu `databaseURL` để trống, đây là chế độ thử: chỉ các tab t
            "qn": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
            "f": { ".validate": "newData.val() === 0 || newData.val() === 1" },
            "p": { ".validate": "newData.val() === 0 || newData.val() === 1" },
+           "gs": { ".validate": "newData.isString() && newData.val().length <= 2000" },
            "t": { ".validate": "newData.val() === now" },
            "$other": { ".validate": false }
          }
