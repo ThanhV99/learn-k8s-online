@@ -1,8 +1,10 @@
-/* learn-k8s-online — "Ai đang chơi / Ai đang thi": nhập tên rồi thấy người khác đang làm gì.
-   Lộ ra window.HTB_ONLINE = { enter, leave, mount, _peers, mode }.
+/* learn-k8s-online — "Ai đang chơi / Ai đang thi": đăng nhập rồi thấy người khác đang làm gì.
+   Lộ ra window.HTB_ONLINE = { enter, leave, mount, setUser, askName, hasName, _peers, mode }.
+   Tên trong phòng chính là tên tài khoản (tai-khoan.js): đăng nhập thì tai-khoan.js gọi setUser(tên, mã tài khoản),
+   đăng xuất gọi setUser(""). Tài khoản bảo đảm tên không trùng nên ở đây không kiểm tra trùng tên nữa.
 
    Mỗi người là một mục { n, r, w, st, q, qn, f, p, t }:
-     n  tên (người chơi tự nhập)            r  phòng: "game" (Thực hành) | "exam" (Thi thử)
+     n  tên tài khoản                       r  phòng: "game" (Thực hành) | "exam" (Thi thử)
      w  nhãn chỗ đang làm, do người gửi viết sẵn (ví dụ "🚨 Màn 2: …", "KCNA · Đề 3")
      game: st = tổng sao, qn = số sao tối đa
      exam: q = câu đang làm (1-based, 0 = đang xem đề / chọn đề), qn = số câu,
@@ -11,7 +13,7 @@
            Không bao giờ gửi đáp án đã chọn; trước khi nộp không gửi gì về đúng / sai.
      t  giờ máy chủ lúc ghi
    Mã trong tab gọi enter(phòng, trạng thái) mỗi khi trạng thái đổi, leave() khi rời tab.
-   Thi thử bắt buộc có tên trước khi làm bài: app.js hỏi hasName(), chưa có thì askName(lời nhắc).
+   Thi thử bắt buộc đăng nhập trước khi làm bài: app.js hỏi hasName(), chưa có thì askName(lời nhắc).
 
    Hai đường truyền, chọn theo window.HTB_ONLINE_CONFIG.databaseURL (online-config.js):
    - Firebase Realtime Database qua REST: nghe bằng EventSource (luồng "put"/"patch" của /online.json),
@@ -20,16 +22,16 @@
 
    REST không có onDisconnect, nên mỗi người gửi lại trạng thái mỗi BEAT ms (nhịp tim); ai im quá STALE ms
    coi như đã rời. Thời điểm t do máy chủ ghi ({".sv": "timestamp"}); lệch đồng hồ máy mình được ước
-   lượng từ câu trả lời của chính lần ghi đó. Chỉ gửi trạng thái khi người dùng đã tự nhập tên.
-   Tên và mã người lưu trên máy (localStorage), như một tài khoản: tắt Chrome mở lại vẫn là người cũ, mọi tab của
-   một trình duyệt là cùng một người. Nhiều tab cùng mở thì chỉ tab dùng gần nhất gửi trạng thái (kênh "htb-online-tab"),
-   các tab khác im và không xoá mục khi đóng. Chế độ thử (không có databaseURL) vẫn lưu theo tab (sessionStorage) để
-   mỗi tab giả làm một người.
+   lượng từ câu trả lời của chính lần ghi đó. Chỉ gửi trạng thái khi đã đăng nhập.
+   Mã mục /online (myId) là mã ngẫu nhiên của trình duyệt (localStorage): mọi tab của một trình duyệt là một mục; cùng
+   tài khoản mở ở hai máy là hai mục cùng tên. Nhiều tab cùng mở thì chỉ tab dùng gần nhất gửi trạng thái (kênh
+   "htb-online-tab"), các tab khác im và không xoá mục khi đóng. Chế độ thử (không có databaseURL) lưu mã theo tab
+   (sessionStorage) để mỗi tab giả làm một người.
    Dữ liệu người khác gửi tới là không tin cậy: luôn esc và chỉ nhận đúng các trường đã biết.
 
-   Bài đã nộp còn được lưu riêng ở /results/<mã người>-<băm nhãn đề> = { n, w, st, qn, p, gs?, t } để bảng
+   Bài đã nộp còn được lưu riêng ở /results/<mã tài khoản>-<băm nhãn đề> = { n, w, st, qn, p, gs?, t } để bảng
    theo dõi giữ kết quả trong ngày (tới 0h giờ Việt Nam, dayStart()) kể cả khi người đó đã thoát. Mỗi người, mỗi đề một mục (làm lại đề thì
-   ghi đè). Không ai dọn hộ trên máy chủ, nên trình duyệt nào đang mở bảng thấy mục quá hạn thì xoá nó. */
+   ghi đè, nộp từ máy nào cũng vậy). Không ai dọn hộ trên máy chủ, nên trình duyệt nào đang mở bảng thấy mục quá hạn thì xoá nó. */
 (function () {
   "use strict";
   const CFG = window.HTB_ONLINE_CONFIG || {};
@@ -39,10 +41,10 @@
   const DAY = 24 * 3600 * 1000, TZ = 7 * 3600 * 1000, GRACE = 3600 * 1000;
   const dayStart = () => Math.floor((now() + TZ) / DAY) * DAY - TZ;   // 0h hôm nay (giờ máy chủ)
   const KEY_RES = "htb-online-res";        // chế độ thử: kết quả lưu ở localStorage, dùng chung các tab
-  const KEY_ID = "htb-online-id", KEY_NAME = "htb-online-name";
+  const KEY_ID = "htb-online-id";
   const ROOMS = {
     game: { who: "Ai đang chơi", verb: "chơi", place: "Thực hành", tell: "tên, màn bạn đang mở và tổng số sao" },
-    exam: { who: "Ai đang thi", verb: "thi", place: "Thi thử", need: "Bắt buộc nhập tên mới vào phòng thi được.", tell: "tên, đề bạn đang làm, bạn đang ở câu nào, và sau khi nộp: số câu đúng, đạt hay chưa, số câu đúng từng phần và số thứ tự các câu sai (bài đã nộp ở lại trên bảng theo dõi tới 0h đêm nay, kể cả khi bạn đã thoát; “Ẩn mình” xoá luôn). Không ai thấy bạn chọn đáp án gì" },
+    exam: { who: "Ai đang thi", verb: "thi", place: "Thi thử", need: "Bắt buộc đăng nhập mới vào phòng thi được.", tell: "tên, đề bạn đang làm, bạn đang ở câu nào, và sau khi nộp: số câu đúng, đạt hay chưa, số câu đúng từng phần và số thứ tự các câu sai (bài đã nộp ở lại trên bảng theo dõi tới 0h đêm nay, kể cả khi bạn đã thoát). Không ai thấy bạn chọn đáp án gì" },
   };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // id và tên: localStorage khi có Firebase (giữ qua lần tắt Chrome), sessionStorage ở chế độ thử (mỗi tab một người)
@@ -60,20 +62,18 @@
   };
   const clean = (s, max) => String(s || "").replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
   const int = (v, max) => Math.max(0, Math.min(max, +v | 0));
-  // khoá so trùng tên: bỏ dấu, không phân biệt hoa thường, gộp khoảng trắng ("Bình" = "binh" = "BÌNH ")
-  const nameKey = n => clean(n, NAME_MAX).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase();
 
   let myId = store.get(KEY_ID);
   if (!/^[a-z0-9]{8,24}$/.test(myId)) {
     myId = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join("") + Date.now().toString(36).slice(-4);
     store.set(KEY_ID, myId);
   }
-  let myName = clean(store.get(KEY_NAME), NAME_MAX);
+  // tên cũ tự nhập (trước khi gộp với tài khoản): bỏ
+  try { localStorage.removeItem("htb-online-name"); sessionStorage.removeItem("htb-online-name"); } catch (e) { /* riêng tư */ }
+  let myName = "", myAcct = "";            // tên và mã tài khoản (16 hex), do tai-khoan.js đặt qua setUser
   let room = "", mine = state0();          // phòng và trạng thái của mình
   let peers = {};                          // id → mục thô nhận được
   let skew = 0;                            // giờ máy chủ − giờ máy mình (ms)
-  let editing = false;                     // đang đổi tên: hiện lại ô nhập nhưng vẫn giữ tên cũ trong phòng
-  let nameErr = "", draft = "";            // lỗi khi nhập tên (trùng, chưa kết nối) và chữ đang gõ, để vẽ lại không mất
   let active = false, ready = false, status = "off", beatTimer = 0, lingerTimer = 0, tickTimer = 0;
   let es = null, esRes = null, bc = null, gsDenied = false;
   // nhiều tab cùng một người: chỉ tab "chủ" (dùng gần nhất) gửi; muted = tab này đang nhường
@@ -176,29 +176,7 @@
     while (box.children.length > 3) box.firstElementChild.remove();
     setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 400); }, 4200);
   }
-  function changed() { diff(); fixClash(); render(); }
-
-  // ---------- không cho trùng tên ----------
-  // Trùng tên với người đang online (ở phòng nào cũng tính, vì tên dùng chung cho cả site)?
-  const taken = (n, except) => { const k = nameKey(n); return alive().some(p => p.id !== except && nameKey(p.n) === k); };
-  // Hai người bấm "Vào phòng" cùng lúc với cùng một tên: cả hai máy đều thấy trùng, người có mã lớn hơn tự đổi
-  // thành "Tên (2)", "Tên (3)"… Luật này cho kết quả giống nhau ở cả hai máy nên không bao giờ cả hai cùng đổi.
-  function fixClash() {
-    if (!myName || !ready) return;
-    const k = nameKey(myName);
-    if (!alive().some(p => nameKey(p.n) === k && p.id < myId)) return;
-    const base = myName.replace(/ \(\d+\)$/, "");
-    for (let i = 2; i < 100; i++) {
-      const tail = ` (${i})`, n = base.slice(0, NAME_MAX - tail.length) + tail;
-      if (!taken(n)) {
-        myName = n;
-        store.set(KEY_NAME, myName);
-        toast(`ℹ️ Đã có người dùng tên <b>${esc(base)}</b> cùng lúc, bạn được đổi thành <b>${esc(n)}</b>`);
-        beat();
-        return;
-      }
-    }
-  }
+  function changed() { diff(); render(); }
 
   // ---------- đường truyền: Firebase REST ----------
   // áp một sự kiện "put"/"patch" của luồng REST vào bản sao obj; trả về bản sao mới
@@ -230,6 +208,7 @@
         peers = applyTo(peers, m.path, m.data, merge);
         status = "on";
         if (!ready) { diff(); ready = true; }  // ảnh chụp đầu tiên: người đã có mặt không bị báo "vừa vào"
+        if (checkKicked()) return;
         changed();
       };
       es.addEventListener("put", on(false));
@@ -262,6 +241,7 @@
         .catch(() => { if (status === "on") { status = "error"; render(); } });
     },
     remove() {
+      seenSelf = false;   // tự xoá: lần sau thấy mục biến mất không phải bị mời ra
       try { fetch(`${DB}/online/${myId}.json`, { method: "DELETE", keepalive: true }).catch(() => {}); } catch (e) { /* trang đang đóng */ }
     },
     // lưu bài đã nộp; bị từ chối kèm gs thì thử lại không gs. Trả về mã lỗi HTTP (0 = được, -1 = mất mạng)
@@ -343,25 +323,40 @@
   addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") act(); });
   // Vừa nộp bài (hoặc đổi tên khi đang ở trang kết quả): lưu vào /results một lần, không gửi lại mỗi nhịp tim
   function saveResult() {
-    if (room !== "exam" || !mine.f || !mine.w || !myName || resDenied) return;
+    if (room !== "exam" || !mine.f || !mine.w || !myName || !myAcct || resDenied) return;
     const b = { n: myName, w: mine.w, st: mine.st, qn: mine.qn, p: mine.p };
     if (mine.gs) b.gs = mine.gs;
     const sig = JSON.stringify(b);
     if (sig === lastRes) return;
     lastRes = sig;
-    net.sendRes(resKey(myId, mine.w), b).then(code => {
+    net.sendRes(resKey(myAcct, mine.w), b).then(code => {
       if (code === 401 || code === 403) resDenied = true;   // luật Firebase chưa có /results
       else if (code) lastRes = "";                           // lỗi tạm: nhịp tim sau thử lại
     });
   }
-  // "Ẩn mình": xoá luôn các bài đã nộp của mình
-  function dropResults() {
-    for (const k of Object.keys(results)) if (k.startsWith(myId + "-")) net.removeRes(k);
-    lastRes = "";
+  // ---------- bị mời ra khỏi phòng ----------
+  // Chủ database xoá mục /online/<mã của mình> (Firebase console): tab đang gửi thấy mục của mình biến mất mà không
+  // phải do chính nó xoá (offline vì không thao tác, rời trang, nhường tab khác đều đi qua net.remove / claim) thì
+  // ngừng gửi và đăng xuất tài khoản (mọi tab của trình duyệt đó), phải đăng nhập lại mới vào phòng.
+  let seenSelf = false;                    // đã thấy mục của mình trên máy chủ kể từ lần gửi gần nhất
+  function checkKicked() {
+    if (!DB || !active || !myName || muted || away) return false;
+    if (peers[myId]) { seenSelf = true; return false; }
+    if (!seenSelf) return false;
+    seenSelf = false;
+    clearTimeout(beatTimer);
+    const msg = "Bạn đã bị mời ra khỏi phòng (mục của bạn trên máy chủ vừa bị xoá). Đăng nhập lại để vào phòng.";
+    if (window.HTB_ACCOUNT && HTB_ACCOUNT.kick) HTB_ACCOUNT.kick(msg);   // gọi lại setUser("")
+    else myName = "";
+    setTimeout(() => net.remove(), 1500);  // nhịp tim đang gửi dở có thể vừa ghi lại mục: xoá thêm lần nữa
+    toast("⚠️ Bạn đã bị mời ra khỏi phòng. Đăng nhập lại để vào phòng.");
+    changed();
+    return true;
   }
   // ---------- nhiều tab của cùng một người ----------
   function claim() {
     muted = false;
+    seenSelf = false;     // vừa nhận quyền gửi từ tab khác: chưa tính mục hiện có là của tab này
     if (tabs) tabs.postMessage({ type: "claim", tab: TAB });
   }
   if (DB && "BroadcastChannel" in window) {
@@ -374,13 +369,6 @@
       else if (m.type === "bye" && active && muted && !idle()) { claim(); setTimeout(beat, 1000); }
     };
   }
-  // đổi tên / ẩn mình ở tab khác
-  addEventListener("storage", e => {
-    if (!DB || e.key !== KEY_NAME) return;
-    myName = clean(e.newValue, NAME_MAX);
-    editing = false; nameErr = ""; draft = "";
-    render();
-  });
 
   // r: "game" | "exam"; s: trạng thái (xem đầu file). Gọi lại mỗi khi có gì đổi; giống hệt lần trước thì không gửi.
   function enter(r, s) {
@@ -418,21 +406,14 @@
   });
   addEventListener("pageshow", e => { if (e.persisted && active) beat(); });
 
-  function setName(n) {
-    const old = myName, next = clean(n, NAME_MAX);
-    draft = next;
-    if (next && nameKey(next) !== nameKey(old)) {
-      // chưa nhận được danh sách thì chưa biết tên có trùng không: chờ kết nối xong
-      if (!ready) { nameErr = "Đang kết nối, thử lại sau giây lát."; return render(); }
-      if (taken(next)) { nameErr = `Tên “${next}” đang có người dùng. Chọn tên khác nhé.`; return render(); }
-    }
-    nameErr = ""; draft = "";
-    editing = false;
-    if (muted) claim();
-    myName = next;
-    store.set(KEY_NAME, myName);
-    if (old && !myName) { net.remove(); dropResults(); }
-    beat();
+  // Đăng nhập / đăng xuất (tai-khoan.js): đổi tên trong phòng. Đăng xuất thì xoá mục /online của mình.
+  function setUser(n, acct) {
+    const next = clean(n, NAME_MAX), a = /^[0-9a-f]{16}$/.test(acct || "") ? acct : "";
+    if (next === myName && a === myAcct) return;
+    if (myName && !next && active && !muted) net.remove();
+    myName = a ? next : ""; myAcct = myName ? a : "";
+    lastRes = "";
+    if (myName && active) { if (muted) claim(); beat(); }
     render();
   }
 
@@ -473,7 +454,7 @@
     for (const v of views) {
       if (!v.el.isConnected) { views.delete(v); continue; }
       if (v.grid) paintGrid(v);
-      else v.el.innerHTML = v.compact ? compactHtml(v) : panelHtml(v);
+      else paintPanel(v);
     }
     board();
   }
@@ -513,20 +494,21 @@
     const since = dayStart(), on = new Set(), rows = [];
     const online = alive("exam");
     if (myName && room === "exam") online.push({ id: myId, n: myName, r: room, me: true, ...mine });
-    // online = cùng mã người, hoặc cùng tên (tên không trùng giữa những người online): người đó nộp ở máy / tab
-    // này rồi mở trang ở máy khác vẫn tính là đang online
+    // online = có ai đang online với đúng tên đó (tên tài khoản không trùng), ở máy / tab nào cũng được
     const onNames = new Set();
-    for (const p of online) { on.add(p.id); onNames.add(nameKey(p.n)); }
+    for (const p of online) onNames.add(p.n);
     for (const k in results) {
       const r = validRes(results[k]), id = k.split("-")[0];
-      if (r && r.t >= since) rows.push({ ...r, key: k, id, res: true, me: id === myId, on: on.has(id) || onNames.has(nameKey(r.n)) });
+      if (r && r.t >= since) rows.push({ ...r, key: k, id, res: true, me: !!myName && r.n === myName, on: onNames.has(r.n) });
     }
-    const have = new Set(rows.map(r => r.key));
+    const have = new Set(rows.map(r => `${r.n}|${r.w}`)), shown = new Set();
     for (const p of online) {
-      const key = p.f ? resKey(p.id, p.w) : p.id;
-      // đang xem lại / mở lại trang giới thiệu của đề đã nộp (chưa làm câu nào): dòng kết quả đã đủ
-      if (!p.f && !p.q && p.w && have.has(resKey(p.id, p.w))) continue;
-      if (have.has(key)) continue;
+      const key = p.f ? `${p.id}-${hash(p.w)}` : p.id, nw = `${p.n}|${p.w}`;
+      // đã có dòng kết quả của đúng người, đúng đề (nộp rồi, hoặc đang xem lại / mở lại trang của đề đã nộp): đủ rồi
+      if (have.has(nw) && (p.f || !p.q)) continue;
+      // cùng tài khoản mở ở hai máy cùng một chỗ: một dòng
+      if (shown.has(nw)) continue;
+      shown.add(nw);
       // Đã nộp mà /results không còn dòng: bài của hôm trước (đã ẩn / đã xoá lúc 0h) nhưng tab vẫn mở trang kết quả,
       // nhịp tim cứ gửi lại f: 1. Khi /results đọc được thì không lấy điểm cũ đó, chỉ hiện là đang online xem đề
       // (luật cũ / mất mạng thì vẫn lấy điểm từ mục online).
@@ -586,7 +568,7 @@
     }
     const list = rankList(), done = list.filter(p => p.f).length;
     for (const k of [...opened]) if (!list.some(p => p.key === k)) opened.delete(k);
-    const live = new Set(list.filter(p => p.on).map(p => nameKey(p.n))).size;   // một người có thể có nhiều dòng (nhiều đề, nhiều máy)
+    const live = new Set(list.filter(p => p.on).map(p => p.n)).size;   // một người có thể có nhiều dòng (nhiều đề, nhiều máy)
     el.innerHTML = `<div class="on-b-head"><b class="on-b-title">${px("cup")} Bảng theo dõi</b><span class="muted">${live} đang online · ${done} bài nộp hôm nay</span></div>
       ${list.length ? `<ol class="on-b-list">${list.map((p, i) => boardRow(p, i)).join("")}</ol>
         <p class="muted on-b-note">Bấm vào tên để xem kết quả theo phần và các câu sai (sau khi người đó nộp bài). Bảng xoá lúc 0h mỗi ngày.</p>`
@@ -600,28 +582,31 @@
     const who = list.slice(0, 5).map(p => `${dot(p)}<b>${esc(p.n)}</b> <span class="muted">(${esc(short(p))})</span>`).join(", ");
     const more = list.length > 5 ? ` và ${list.length - 5} người khác` : "";
     return `<span aria-hidden="true">👥</span> ${list.length ? `Đang cùng ${R.verb}: ${who}${more}` : `Chưa có ai khác đang ${R.verb}`}
-      · ${myName ? `bạn là <b>${esc(myName)}</b>` : v.nameHref ? `<a href="${esc(v.nameHref)}">nhập tên</a> để mọi người thấy bạn` : "bạn chưa nhập tên nên người khác không thấy bạn"}`;
+      · ${myName ? `bạn là <b>${esc(myName)}</b>` : v.nameHref ? `<a href="${esc(v.nameHref)}">đăng nhập</a> để mọi người thấy bạn` : "bạn chưa đăng nhập nên người khác không thấy bạn"}`;
   }
-  function panelHtml(v) {
+  function panelHead(v) {
     const R = ROOMS[v.room], list = alive(v.room), [cls, txt] = STATUS[status] || STATUS.off;
+    const live = status === "on" || status === "local", me = myName && room === v.room ? 1 : 0;
+    return `<div class="on-head"><b>👥 ${R.who}</b><span class="on-status ${cls}">${esc(txt)}${live ? ` · ${list.length + me} người` : ""}</span></div>
+      ${!myName && R.need ? `<p class="muted on-need">${esc(R.need)} Đăng nhập bằng tên của bạn ở ô dưới.</p>` : ""}`;
+  }
+  function panelBody(v) {
+    const R = ROOMS[v.room], list = alive(v.room), live = status === "on" || status === "local";
     const row = (p, me) => `<li class="${me ? "me" : ""}"><span class="on-name">${dot(p)}${esc(p.n)}${me ? ' <span class="muted">(bạn)</span>' : ""}</span>
       <span class="on-where">${esc(p.w || (p.r === "game" ? "Đang xem danh sách màn" : "Đang chọn đề"))}</span><span class="on-stat">${esc(statusText(p))}</span></li>`;
-    const nameForm = myName && !editing
-      ? `<p class="on-me">Bạn đang hiện với tên <b>${esc(myName)}</b>.
-          <button type="button" class="chip-btn" data-on="rename">✏️ Đổi tên</button>
-          <button type="button" class="chip-btn" data-on="hide">🙈 Ẩn mình</button></p>`
-      : `<form class="on-form" data-on="form"><label>Tên của bạn <input name="n" maxlength="${NAME_MAX}" autocomplete="nickname" placeholder="ví dụ: Thanh" required value="${esc(draft)}"${nameErr ? ' aria-invalid="true" aria-describedby="on-err"' : ""}></label>
-          <button class="btn go">${myName ? "Lưu tên" : "Vào phòng"}</button></form>
-        ${nameErr ? `<p class="on-err" id="on-err" role="alert">⚠️ ${esc(nameErr)}</p>` : !myName && R.need ? `<p class="muted on-need">${esc(R.need)}</p>` : ""}`;
-    const live = status === "on" || status === "local";
     const meRow = myName && room === v.room ? row({ id: myId, n: myName, r: room, ...mine }, true) : "";
-    return `<div class="on-head"><b>👥 ${R.who}</b><span class="on-status ${cls}">${esc(txt)}${live ? ` · ${list.length + (meRow ? 1 : 0)} người` : ""}</span></div>
-      ${nameForm}
-      <ul class="on-list">${meRow}${list.map(p => row(p)).join("")}</ul>
+    return `<ul class="on-list">${meRow}${list.map(p => row(p)).join("")}</ul>
       ${!list.length && live ? `<p class="muted on-empty">Chưa có ai khác. Mở trang này ở máy khác (hoặc tab khác) để thử.</p>` : ""}
-      <p class="muted on-note">Khi đã vào phòng, người khác thấy ${R.tell}. Không gửi gì khác.</p>`;
+      <p class="muted on-note">Khi đã đăng nhập, người khác thấy ${R.tell}. Không gửi gì khác.</p>`;
   }
-  // opts: { room, compact, nameHref (link "nhập tên" của dòng ngắn) } hoặc { room, grid: true, w: nhãn đề } cho dãy ô số câu
+  function paintPanel(v) {
+    if (v.compact) { v.el.innerHTML = compactHtml(v); return; }
+    const top = v.el.querySelector(":scope > .on-top"), body = v.el.querySelector(":scope > .on-body");
+    if (top) top.innerHTML = panelHead(v);
+    if (body) body.innerHTML = panelBody(v);
+  }
+  // opts: { room, compact, nameHref (link "đăng nhập" của dòng ngắn) } hoặc { room, grid: true, w: nhãn đề } cho dãy ô số câu
+  // Ô đầy đủ gồm ba phần: .on-top (vẽ lại), .on-acc (form đăng nhập của tai-khoan.js, không bị vẽ lại), .on-body (vẽ lại).
   function mount(el, opts = {}) {
     if (!el || !ROOMS[opts.room]) return;
     if (opts.grid) { const g = { el, room: opts.room, grid: true, w: clean(opts.w, LABEL_MAX) }; views.add(g); return paintGrid(g); }
@@ -629,37 +614,14 @@
     el.dataset.room = opts.room;
     views.add(v);
     if (!v.compact) {
-      el.addEventListener("submit", e => {
-        if (!e.target.matches("[data-on=form]")) return;
-        e.preventDefault();
-        setName(e.target.elements.n.value);
-      });
-      el.addEventListener("click", e => {
-        const b = e.target.closest("[data-on]");
-        if (!b) return;
-        if (b.dataset.on === "hide") setName("");
-        else if (b.dataset.on === "rename") {
-          editing = true; nameErr = ""; draft = "";
-          render();
-          const inp = el.querySelector("input[name=n]");
-          if (inp) { inp.value = myName; inp.focus(); inp.select(); }
-        }
-      });
+      el.innerHTML = `<div class="on-top"></div><div class="on-acc"></div><div class="on-body"></div>`;
+      if (window.HTB_ACCOUNT) HTB_ACCOUNT.mount(el.querySelector(".on-acc"));
     }
-    v.el.innerHTML = v.compact ? compactHtml(v) : panelHtml(v);
+    paintPanel(v);
   }
 
-  // Bắt buộc có tên (nút bắt đầu thi): hiện lỗi ở ô nhập tên, cuộn tới và đặt con trỏ vào đó
-  function askName(msg) {
-    nameErr = msg; editing = false;
-    render();
-    for (const v of views) {
-      const inp = !v.compact && v.el.isConnected && v.el.querySelector("input[name=n]");
-      if (inp) { v.el.scrollIntoView({ behavior: "smooth", block: "center" }); inp.focus({ preventScroll: true }); break; }
-    }
-  }
+  // Bắt buộc đăng nhập (nút bắt đầu thi): hiện lời nhắc ở form đăng nhập, cuộn tới và đặt con trỏ vào đó
+  function askName(msg) { if (window.HTB_ACCOUNT) HTB_ACCOUNT.ask(msg); }
 
-  // vừa đăng nhập tài khoản (tai-khoan.js): chưa có tên trong phòng thì lấy tên tài khoản (trùng thì báo ở ô nhập tên)
-  const useName = n => { if (!myName && clean(n, NAME_MAX)) setName(n); };
-  window.HTB_ONLINE = { enter, leave, mount, askName, useName, hasName: () => !!myName, _peers: alive, mode: DB ? "firebase" : "local" };
+  window.HTB_ONLINE = { enter, leave, mount, setUser, askName, hasName: () => !!myName, _peers: alive, mode: DB ? "firebase" : "local" };
 })();

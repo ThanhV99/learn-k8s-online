@@ -1005,7 +1005,6 @@
       <h1>Thi thử</h1>
       <p class="lesson-summary">Đề tính giờ, làm hết rồi nộp. Nộp xong mới chấm điểm và xem lại từng câu kèm giải thích chi tiết.</p>
       <section class="step-card on-panel"></section>
-      <section class="step-card acc-panel" hidden></section>
       ${kcnaCards()}
       <h2 class="exam-h2">📚 Theo chủ đề trên site</h2>
       <p class="lesson-summary">Trộn câu hỏi của mọi bài trong chủ đề, đúng từ 80% là đạt.</p>
@@ -1019,7 +1018,6 @@
         </a>`;
       }).join("")}</div>`;
     examOnline({ w: "" }, [examPanel]);
-    examAccount();
   }
 
   // khung giới thiệu đề + nút bắt đầu (chưa tính giờ); cfg: {crumbs, title, chips, summary, rules[], extra, start, resume}
@@ -1028,7 +1026,6 @@
       <div class="lesson-head"><h1>${c.title}</h1><div class="chips">${c.chips}${c.bilingual ? langSwitch() : ""}</div></div>
       <p class="lesson-summary">${c.summary}</p>
       <section class="step-card on-panel"></section>
-      <section class="step-card acc-panel" hidden></section>
       <section class="step-card exam-rules">
         <ul>${c.rules.map(r => `<li>${r}</li>`).join("")}
           <li>${tr("keys")}</li>
@@ -1087,7 +1084,6 @@
     });
     const label = `Thi thử ${t.title}`;
     examOnline({ w: label }, [examPanel]);
-    examAccount();
     const cfg = qs => ({
       key: t.id, label, crumbs, qs, sec: n * TOPIC_SEC, pass: PASS, groupLabel: "Bài", persist: true,
       groups: ls.map(l => ({ id: l.title, title: l.title, href: `#/${l.id}/1` })),
@@ -1142,30 +1138,19 @@
   }
   // "Ai đang chơi / Ai đang thi" (online.js, online-config.js, online.css): tải khi mở tab Thực hành hoặc Thi thử.
   // Tải lỗi thì bỏ qua: các tab vẫn chạy, chỉ không có danh sách người đang online.
-  let onlineLoading = null, configLoading = null, accLoading = null;
-  const loadConfig = () => configLoading ||= loadScript("online-config.js").catch(e => { configLoading = null; throw e; });
+  // Tài khoản (tai-khoan.js) tải ngay sau online.js: tên đăng nhập là tên trong phòng, và điểm cao nhất + bài nộp gần
+  // nhất của mỗi đề được lưu theo tài khoản (gộp với dữ liệu trên máy: điểm lấy tỉ lệ cao hơn, bài lấy bài nộp sau).
+  let onlineLoading = null;
   const loadOnline = () => onlineLoading ||= Promise.all([loadStyle("online.css"),
-    loadConfig().then(() => loadScript("online.js"))]).catch(() => { onlineLoading = null; });
-  // Tài khoản (tai-khoan.js): lưu điểm cao nhất và bài nộp gần nhất của mỗi đề lên /users/<uid>, đăng nhập ở máy khác
-  // là có lại. Gộp với dữ liệu trên máy: điểm lấy tỉ lệ cao hơn, bài gần nhất lấy bài nộp sau.
-  const loadAccount = () => accLoading ||= Promise.all([loadOnline(), loadConfig().then(() => loadScript("tai-khoan.js"))]).then(() => {
-    HTB_ACCOUNT.init({
+    loadScript("online-config.js").then(() => loadScript("online.js")).then(() => loadScript("tai-khoan.js")).then(() => HTB_ACCOUNT.init({
       local: () => ({ best: examScores, last: store.get(LAST_KEY, {}) || {} }),
       apply: m => { for (const k in m.best) examScores[k] = m.best[k]; store.set("htb-exam", examScores); store.set(LAST_KEY, m.last); accChanged(); },
       clear: () => { for (const k in examScores) delete examScores[k]; store.set("htb-exam", examScores); store.set(LAST_KEY, {}); accChanged(); },
-    });
-  }).catch(() => { accLoading = null; });
+    }))]).catch(() => { onlineLoading = null; });
   // dữ liệu vừa đổi (đồng bộ / xoá): vẽ lại thanh bên, và trang chọn đề / giới thiệu đề nếu đang xem (không đụng bài đang làm)
   function accChanged() {
     renderNav();
     if (mode === "exam" && !exam) fromHash();
-  }
-  function examAccount() {
-    const tk = navToken;
-    loadAccount().then(() => {
-      if (tk !== navToken || mode !== "exam" || !window.HTB_ACCOUNT) return;
-      HTB_ACCOUNT.mount($(".acc-panel"));
-    });
   }
   // phòng thi: gửi trạng thái của mình (xem đầu online.js) và gắn các ô danh sách [selector, opts] trong #browse;
   // bỏ qua nếu người dùng đã sang trang khác trong lúc tải
@@ -1178,11 +1163,11 @@
     });
   }
   const examPanel = [".on-panel", {}], examMini = [".on-mini", { compact: true }];
-  // Vào phòng thi bắt buộc có tên: chưa nhập thì nhắc ở ô "Ai đang thi" thay vì bắt đầu.
-  // online.js tải lỗi thì không có ô nhập tên để hỏi, nên vẫn cho làm bài.
+  // Vào phòng thi bắt buộc đăng nhập: chưa đăng nhập thì nhắc ở form trong ô "Ai đang thi" thay vì bắt đầu.
+  // online.js tải lỗi thì không có form để hỏi, nên vẫn cho làm bài.
   const withName = fn => async () => {
     await loadOnline();
-    if (window.HTB_ONLINE && !HTB_ONLINE.hasName()) return HTB_ONLINE.askName("Nhập tên rồi bấm Vào phòng để bắt đầu thi.");
+    if (window.HTB_ONLINE && !HTB_ONLINE.hasName()) return HTB_ONLINE.askName("Đăng nhập (tên + mật khẩu) rồi bấm Vào để bắt đầu thi.");
     fn();
   };
   const loadKcna = () => KCNA.domains.map(d => kcnaLoading[d.id] ||= loadScript(`kcna/${d.id}.js`)
@@ -1297,7 +1282,6 @@
     // chữ phụ thuộc ngôn ngữ (crumbs, nhãn nút quay lại) tính lại mỗi lần vẽ nên đổi VI / EN giữa chừng vẫn đúng
     const label = setNo ? `KCNA · Đề ${setNo}` : "KCNA · Đề ngẫu nhiên";
     examOnline({ w: label }, [examPanel]);
-    examAccount();
     const cfg = qs => ({
       key, label, qs, sec: KCNA.minutes * 60, pass: KCNA.pass, persist: true, bilingual: true,
       crumbs: () => crumbsHtml([`${esc(KCNA.title)}`, `<b>${tr("setName", setNo)}</b>`]), groupLabel: () => tr("domain"),

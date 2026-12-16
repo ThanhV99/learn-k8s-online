@@ -110,10 +110,10 @@ li.fail .on-b-stat small { color: #ff8b7d; font-weight: 700; }
 }
 
 /* tài khoản (tai-khoan.js): dùng lại .on-form / .on-me / .on-err của ô "Ai đang thi" */
-.acc-panel { margin: 8px 0 6px; padding-block: 6px; }
-.acc-panel[hidden] { display: none; }
-.acc-panel .acc-me { margin: 4px 0; }
-.acc-panel .acc-me .muted { font-size: 12px; }
+.on-acc { margin: 6px 0 2px; }
+.on-acc[hidden] { display: none; }
+.on-acc .acc-me { margin: 4px 0; }
+.on-acc .acc-me .muted { font-size: 12px; }
 .acc-form { margin: 4px 0; }
 .acc-form input { min-width: 11em; }
 .acc-note { margin: 4px 0 0; font-size: 12px; }
@@ -125,3 +125,4 @@ li.fail .on-b-stat small { color: #ff8b7d; font-weight: 700; }
 .on-b-st.on { background: #7fd46c; }
 .on-b-list li.off { opacity: .62; }
 .on-b-list li.off:hover, .on-b-list li.off:focus-within { opacity: 1; }
+.acc-form .btn, .acc-ask .btn.go { min-width: 0; flex: 0 0 auto; }
