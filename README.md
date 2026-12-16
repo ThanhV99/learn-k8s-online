@@ -64,7 +64,7 @@ Nếu `databaseURL` để trống, đây là chế độ thử: chỉ các tab t
 
 1. Vào [console.firebase.google.com](https://console.firebase.google.com), tạo project. Analytics không cần.
 2. **Build → Realtime Database → Create database**: chọn vùng (ví dụ Singapore `asia-southeast1`), chọn **Start in locked mode**.
-3. Mở tab **Rules**, dán luật dưới đây rồi bấm **Publish**. Luật này chỉ cho đọc và ghi nhánh `/online` (và `/results`, xem dưới), và chỉ nhận đúng các trường `n` (tên), `r` (phòng `game`/`exam`), `w` (chỗ đang làm), `st` (sao, hoặc số câu đúng sau khi nộp), `q` (câu đang làm), `qn` (số câu / số sao tối đa), `f` (đã nộp), `p` (đạt), `gs` (sau khi nộp: số câu đúng từng phần và số thứ tự các câu sai; không bắt buộc), `t` (giờ máy chủ):
+3. Mở tab **Rules**, dán luật dưới đây rồi bấm **Publish**. Luật này chỉ cho đọc và ghi nhánh `/online` (và `/results`, xem dưới), và chỉ nhận đúng các trường `n` (tên), `v` (phiên bản dữ liệu, phải bằng 2: tab còn chạy code cũ bị từ chối nên không ghi lại được mục đã bị xoá), `r` (phòng `game`/`exam`), `w` (chỗ đang làm), `st` (sao, hoặc số câu đúng sau khi nộp), `q` (câu đang làm), `qn` (số câu / số sao tối đa), `f` (đã nộp), `p` (đạt), `gs` (sau khi nộp: số câu đúng từng phần và số thứ tự các câu sai; không bắt buộc), `t` (giờ máy chủ):
 
    ```json
    {
@@ -75,7 +75,7 @@ Nếu `databaseURL` để trống, đây là chế độ thử: chỉ các tab t
          ".read": true,
          "$id": {
            ".write": "$id.matches(/^[a-z0-9]{8,24}$/)",
-           ".validate": "newData.hasChildren(['n', 'r', 'w', 'st', 'q', 'qn', 'f', 'p', 't'])",
+           ".validate": "newData.hasChildren(['n', 'r', 'w', 'st', 'q', 'qn', 'f', 'p', 't', 'v'])",
            "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
            "r": { ".validate": "newData.val() === 'game' || newData.val() === 'exam'" },
            "w": { ".validate": "newData.isString() && newData.val().length <= 60" },
@@ -85,6 +85,7 @@ Nếu `databaseURL` để trống, đây là chế độ thử: chỉ các tab t
            "f": { ".validate": "newData.val() === 0 || newData.val() === 1" },
            "p": { ".validate": "newData.val() === 0 || newData.val() === 1" },
            "gs": { ".validate": "newData.isString() && newData.val().length <= 2000" },
+           "v": { ".validate": "newData.val() === 2" },
            "t": { ".validate": "newData.val() === now" },
            "$other": { ".validate": false }
          }
@@ -93,13 +94,14 @@ Nếu `databaseURL` để trống, đây là chế độ thử: chỉ các tab t
          ".read": true,
          "$k": {
            ".write": "$k.matches(/^[a-z0-9]{8,24}-[a-z0-9]{1,8}$/)",
-           ".validate": "newData.hasChildren(['n', 'w', 'st', 'qn', 'p', 't'])",
+           ".validate": "newData.hasChildren(['n', 'w', 'st', 'qn', 'p', 't', 'v'])",
            "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
            "w": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60" },
            "st": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
            "qn": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
            "p": { ".validate": "newData.val() === 0 || newData.val() === 1" },
            "gs": { ".validate": "newData.isString() && newData.val().length <= 2000" },
+           "v": { ".validate": "newData.val() === 2" },
            "t": { ".validate": "newData.val() === now" },
            "$other": { ".validate": false }
          }

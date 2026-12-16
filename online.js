@@ -36,6 +36,10 @@
   "use strict";
   const CFG = window.HTB_ONLINE_CONFIG || {};
   const DB = String(CFG.databaseURL || "").trim().replace(/\/+$/, "");
+  // Phiên bản dữ liệu: luật Firebase chỉ nhận mục /online, /results có đúng v này. Tab còn chạy code cũ (không gửi v,
+  // hoặc v cũ) bị máy chủ từ chối nên không ghi lại được mục đã bị xoá. Đổi cách hoạt động mà muốn cắt tab cũ:
+  // tăng VER ở đây và trong luật (README) cùng lúc.
+  const VER = 2;
   const BEAT = 20000, STALE = 70000, LINGER = 600, NAME_MAX = 24, LABEL_MAX = 60, GS_MAX = 2000;
   // Bảng theo dõi xoá lúc 0h mỗi ngày theo giờ Việt Nam (UTC+7), giống nhau ở mọi máy dù máy đặt múi giờ nào
   const DAY = 24 * 3600 * 1000, TZ = 7 * 3600 * 1000, GRACE = 3600 * 1000;
@@ -289,7 +293,7 @@
 
   // ---------- vòng đời ----------
   // gs chỉ gửi khi có (sau khi nộp), để luật Firebase cũ (chưa có gs) vẫn nhận các lần ghi khác
-  const body = () => { const b = { n: myName, r: room, ...mine }; if (!b.gs) delete b.gs; return b; };
+  const body = () => { const b = { n: myName, r: room, ...mine, v: VER }; if (!b.gs) delete b.gs; return b; };
   // Chỉ có hai trạng thái, online / offline:
   //   • đang làm bài thi (đã bắt đầu, chưa nộp) → luôn online, kể cả khi chuyển sang tab khác;
   //   • ngoài ra: có thao tác trên trang (bấm, gõ, cuộn, rê chuột) trong IDLE ms gần nhất → online, quá thì offline.
@@ -324,7 +328,7 @@
   // Vừa nộp bài (hoặc đổi tên khi đang ở trang kết quả): lưu vào /results một lần, không gửi lại mỗi nhịp tim
   function saveResult() {
     if (room !== "exam" || !mine.f || !mine.w || !myName || !myAcct || resDenied) return;
-    const b = { n: myName, w: mine.w, st: mine.st, qn: mine.qn, p: mine.p };
+    const b = { n: myName, w: mine.w, st: mine.st, qn: mine.qn, p: mine.p, v: VER };
     if (mine.gs) b.gs = mine.gs;
     const sig = JSON.stringify(b);
     if (sig === lastRes) return;
