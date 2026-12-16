@@ -81,6 +81,7 @@
   let muted = false, tabs = null;
   let results = {};                        // khoá "<mã người>-<băm đề>" → bài đã nộp (thô)
   let lastRes = "", resDenied = false;     // bài nộp đã gửi gần nhất (để không gửi lại mỗi nhịp tim); luật chưa có /results
+  let resLive = !DB;                       // đã nhận được /results: từ đó /results là nguồn duy nhất cho các dòng "đã nộp"
   const pruned = new Set();                // khoá đã gửi lệnh xoá vì quá hạn
   const views = new Set();                 // các ô đang hiển thị danh sách
   const known = new Map();                 // id → mục đã thấy lần trước, để báo "vừa vào" / "vừa thêm sao" / "vừa nộp"
@@ -116,7 +117,7 @@
       if (isFinite(t) && t < cut && now() - t > GRACE && !pruned.has(k)) { pruned.add(k); net.removeRes(k); }
     }
   }
-  const ago = t => { const m = Math.max(0, Math.round((now() - t) / 60000)); return m < 1 ? "vừa xong" : m < 60 ? `${m} phút trước` : `${Math.floor(m / 60)} giờ trước`; };
+  const hhmm = t => { const d = new Date(t), z = v => String(v).padStart(2, "0"); return `${z(d.getHours())}:${z(d.getMinutes())}`; };
 
   // ---------- dữ liệu ----------
   const now = () => Date.now() + skew;
@@ -152,12 +153,13 @@
       const old = known.get(p.id);
       known.set(p.id, p);
       if (!ready || p.r !== room) continue;
-      if (!old || old.r !== p.r) toast(`👋 <b>${esc(p.n)}</b> vừa vào ${ROOMS[p.r].place}`);
+      if (!old || old.r !== p.r || (old.gone && now() - old.gone > 300000)) toast(`👋 <b>${esc(p.n)}</b> vừa vào ${ROOMS[p.r].place}`);
       else if (p.r === "game" && p.st > old.st) toast(`⭐ <b>${esc(p.n)}</b> vừa đạt ${p.st} sao · ${esc(p.w)}`);
       else if (p.r === "exam" && p.f && (!old.f || old.w !== p.w)) toast(`🏁 <b>${esc(p.n)}</b> vừa nộp ${esc(p.w)}: <b>${p.st}/${p.qn}</b> câu đúng · ${passText(p)}`);
       else if (p.r === "exam" && p.q && !old.q) toast(`✍️ <b>${esc(p.n)}</b> bắt đầu làm ${esc(p.w)}`);
     }
-    for (const id of [...known.keys()]) if (!seen.has(id)) known.delete(id);
+    // người vừa offline: nhớ lại một lúc, để quay lại tab ngay thì không báo "vừa vào" lần nữa
+    for (const [id, p] of known) if (!seen.has(id) && !p.gone) known.set(id, { ...p, gone: now() });
   }
   function toast(html) {
     let box = document.querySelector(".on-toasts");
@@ -240,6 +242,7 @@
         let m; try { m = JSON.parse(e.data); } catch (err) { return; }
         if (!m) return;
         results = applyTo(results, m.path, m.data, merge);
+        resLive = true;
         prune();
         board();
       };
@@ -307,13 +310,37 @@
   // ---------- vòng đời ----------
   // gs chỉ gửi khi có (sau khi nộp), để luật Firebase cũ (chưa có gs) vẫn nhận các lần ghi khác
   const body = () => { const b = { n: myName, r: room, ...mine }; if (!b.gs) delete b.gs; return b; };
+  // Chỉ có hai trạng thái, online / offline:
+  //   • đang làm bài thi (đã bắt đầu, chưa nộp) → luôn online, kể cả khi chuyển sang tab khác;
+  //   • ngoài ra: có thao tác trên trang (bấm, gõ, cuộn, rê chuột) trong IDLE ms gần nhất → online, quá thì offline.
+  // Offline thì xoá mục /online và ngừng nhịp tim; thao tác lại thì gửi lại ngay. Bài đã nộp (/results) vẫn lưu.
+  const IDLE = 5 * 60 * 1000;
+  let lastAct = Date.now();
+  let away = false;                        // đã xoá mục của mình vì không thao tác quá IDLE
+  const testing = () => room === "exam" && mine.q > 0 && !mine.f;
+  const idle = () => !testing() && Date.now() - lastAct > IDLE;
   function beat() {
     clearTimeout(beatTimer);
     if (!active || !myName || muted) return;
-    net.send(body());
     saveResult();
+    if (idle()) {
+      if (!away) { away = true; net.remove(); }
+      return;
+    }
+    away = false;
+    net.send(body());
     beatTimer = setTimeout(beat, BEAT);
   }
+  // có thao tác: ghi giờ; đang offline (hoặc tab khác của mình đang giữ quyền gửi) thì online lại ngay
+  let actGate = 0;
+  function act() {
+    lastAct = Date.now();
+    if (!active || !myName || lastAct - actGate < 2000) return;
+    actGate = lastAct;
+    if (away || muted) { if (muted) claim(); beat(); render(); }
+  }
+  for (const ev of ["pointerdown", "keydown", "wheel", "touchstart", "mousemove", "scroll"]) addEventListener(ev, act, { passive: true, capture: true });
+  addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") act(); });
   // Vừa nộp bài (hoặc đổi tên khi đang ở trang kết quả): lưu vào /results một lần, không gửi lại mỗi nhịp tim
   function saveResult() {
     if (room !== "exam" || !mine.f || !mine.w || !myName || resDenied) return;
@@ -344,9 +371,8 @@
       if (m.tab === TAB) return;
       if (m.type === "claim") { muted = true; clearTimeout(beatTimer); }
       // tab chủ vừa đóng (và vừa xoá mục): tab này nhận gửi tiếp, chờ chút để lệnh xoá tới trước
-      else if (m.type === "bye" && active && muted) { claim(); setTimeout(beat, 1000); }
+      else if (m.type === "bye" && active && muted && !idle()) { claim(); setTimeout(beat, 1000); }
     };
-    addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && active && muted) { claim(); beat(); render(); } });
   }
   // đổi tên / ẩn mình ở tab khác
   addEventListener("storage", e => {
@@ -487,17 +513,25 @@
     const since = dayStart(), on = new Set(), rows = [];
     const online = alive("exam");
     if (myName && room === "exam") online.push({ id: myId, n: myName, r: room, me: true, ...mine });
-    for (const p of online) on.add(p.id);
+    // online = cùng mã người, hoặc cùng tên (tên không trùng giữa những người online): người đó nộp ở máy / tab
+    // này rồi mở trang ở máy khác vẫn tính là đang online
+    const onNames = new Set();
+    for (const p of online) { on.add(p.id); onNames.add(nameKey(p.n)); }
     for (const k in results) {
       const r = validRes(results[k]), id = k.split("-")[0];
-      if (r && r.t >= since) rows.push({ ...r, key: k, id, me: id === myId, on: on.has(id) });
+      if (r && r.t >= since) rows.push({ ...r, key: k, id, res: true, me: id === myId, on: on.has(id) || onNames.has(nameKey(r.n)) });
     }
     const have = new Set(rows.map(r => r.key));
     for (const p of online) {
       const key = p.f ? resKey(p.id, p.w) : p.id;
       // đang xem lại / mở lại trang giới thiệu của đề đã nộp (chưa làm câu nào): dòng kết quả đã đủ
       if (!p.f && !p.q && p.w && have.has(resKey(p.id, p.w))) continue;
-      if (!have.has(key)) rows.push({ ...p, key, me: p.id === myId, on: true });
+      if (have.has(key)) continue;
+      // Đã nộp mà /results không còn dòng: bài của hôm trước (đã ẩn / đã xoá lúc 0h) nhưng tab vẫn mở trang kết quả,
+      // nhịp tim cứ gửi lại f: 1. Khi /results đọc được thì không lấy điểm cũ đó, chỉ hiện là đang online xem đề
+      // (luật cũ / mất mạng thì vẫn lấy điểm từ mục online).
+      if (p.f && resLive && !resDenied) rows.push({ ...p, f: 0, p: 0, st: 0, q: 0, gs: "", key: p.id, me: p.id === myId, on: true });
+      else rows.push({ ...p, key, me: p.id === myId, on: true });
     }
     const pct = p => (p.qn ? p.st / p.qn : 0);
     const tier = p => (p.f ? 0 : p.q ? 1 : 2);
@@ -516,10 +550,13 @@
             ${g.wrong.length ? `<div class="on-b-wr">Sai / bỏ trống (${g.wrong.length}): câu ${g.wrong.join(", ")}</div>` : `<div class="on-b-wr ok">Đúng hết ✓</div>`}</div>`).join("")
           : `<p class="muted">Không có chi tiết theo phần.</p>`}</div>`
       : `<div class="on-b-detail muted">${p.q ? `Chưa nộp bài, đang làm câu ${p.q}/${p.qn}.` : "Chưa bắt đầu làm bài."} Nộp xong mới xem được câu sai.</div>`;
-    return `<li class="${p.me ? "me" : ""} ${p.f ? (p.p ? "pass" : "fail") : ""}">
-      <button type="button" class="on-b-row" data-board="${esc(p.key)}" aria-expanded="${open}">
+    // trạng thái: ô vuông xanh = đang online (đang mở tab Thi thử), xám = đã thoát; đã nộp thì kèm giờ nộp
+    const state = `<i class="on-b-st ${p.on ? "on" : "off"}" aria-hidden="true"></i>${p.on ? "online" : "offline"}`;
+    const what = p.f ? `${esc(p.w)}${p.res ? ` · nộp ${esc(hhmm(p.t))}` : ""}` : p.q ? esc(p.w) : p.w ? `${esc(p.w)} · đang xem đề` : "Đang chọn đề";
+    return `<li class="${p.me ? "me" : ""} ${p.f ? (p.p ? "pass" : "fail") : ""} ${p.on ? "" : "off"}">
+      <button type="button" class="on-b-row" data-board="${esc(p.key)}" aria-expanded="${open}" aria-label="${esc(p.n)}, ${p.on ? "đang online" : "offline"}">
         <span class="on-b-rank">${medal}</span>
-        <span class="on-b-who">${dot(p)}<b>${esc(p.n)}</b>${p.me ? ' <span class="muted">(bạn)</span>' : ""}<small>${esc(p.w || "Đang chọn đề")}${p.f ? ` · ${p.on ? "đang online" : esc(ago(p.t))}` : ""}</small>${bar}</span>
+        <span class="on-b-who">${dot(p)}<b>${esc(p.n)}</b>${p.me ? ' <span class="muted">(bạn)</span>' : ""}<small class="on-b-state">${state}</small><small>${what}</small>${bar}</span>
         <span class="on-b-stat">${p.f ? `${p.st}/${p.qn}<small>${px(p.p ? "ok" : "no")} ${p.p ? "Đạt" : "Chưa đạt"}</small>` : p.q ? `${p.q}/${p.qn}<small>đang làm</small>` : "—"}</span>
       </button>${detail}</li>`;
   }
@@ -549,7 +586,7 @@
     }
     const list = rankList(), done = list.filter(p => p.f).length;
     for (const k of [...opened]) if (!list.some(p => p.key === k)) opened.delete(k);
-    const live = new Set(list.filter(p => p.on).map(p => p.id)).size;
+    const live = new Set(list.filter(p => p.on).map(p => nameKey(p.n))).size;   // một người có thể có nhiều dòng (nhiều đề, nhiều máy)
     el.innerHTML = `<div class="on-b-head"><b class="on-b-title">${px("cup")} Bảng theo dõi</b><span class="muted">${live} đang online · ${done} bài nộp hôm nay</span></div>
       ${list.length ? `<ol class="on-b-list">${list.map((p, i) => boardRow(p, i)).join("")}</ol>
         <p class="muted on-b-note">Bấm vào tên để xem kết quả theo phần và các câu sai (sau khi người đó nộp bài). Bảng xoá lúc 0h mỗi ngày.</p>`
@@ -622,5 +659,7 @@
     }
   }
 
-  window.HTB_ONLINE = { enter, leave, mount, askName, hasName: () => !!myName, _peers: alive, mode: DB ? "firebase" : "local" };
+  // vừa đăng nhập tài khoản (tai-khoan.js): chưa có tên trong phòng thì lấy tên tài khoản (trùng thì báo ở ô nhập tên)
+  const useName = n => { if (!myName && clean(n, NAME_MAX)) setName(n); };
+  window.HTB_ONLINE = { enter, leave, mount, askName, useName, hasName: () => !!myName, _peers: alive, mode: DB ? "firebase" : "local" };
 })();

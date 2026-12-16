@@ -885,7 +885,7 @@
       keys: "Phím tắt: <kbd>1</kbd>–<kbd>5</kbd> / <kbd>A</kbd>–<kbd>E</kbd> chọn đáp án, <kbd>←</kbd> <kbd>→</kbd> sang câu trước / sau, <kbd>F</kbd> đánh dấu câu để xem lại.",
       resume: t => `⏯ Làm tiếp (còn ${t}) →`, restart: "Bỏ bài cũ, làm lại từ đầu", start: "Bắt đầu thi →",
       last: (r, n, d) => `📋 Xem lại bài lần trước (${r}/${n} · ${d})`,
-      pastNote: d => `📋 Đây là bài bạn nộp lúc ${d}, lưu trên trình duyệt này (người khác không thấy đáp án bạn chọn).`,
+      pastNote: d => `📋 Đây là bài bạn nộp lúc ${d}, chỉ bạn xem được (người khác không thấy đáp án bạn chọn).`,
       timeLeft: "Thời gian còn lại", answered: "Đã làm", submit: "Nộp bài ✓", confirm: m => `Còn ${m} câu chưa làm · bấm lần nữa để nộp`,
       qNo: (i, n) => `Câu ${i}/${n}`, flag: "🚩 Đánh dấu", flagTitle: "Đánh dấu để xem lại (F)", prev: "← Câu trước", next: "Câu sau →",
       pick: n => `Chọn ${n} đáp án.`, grid: "Danh sách câu", gridQ: k => `Câu ${k}`, gridDone: " (đã làm)", gridFlag: " (đánh dấu)",
@@ -912,7 +912,7 @@
       keys: "Shortcuts: <kbd>1</kbd>–<kbd>5</kbd> / <kbd>A</kbd>–<kbd>E</kbd> pick an answer, <kbd>←</kbd> <kbd>→</kbd> previous / next question, <kbd>F</kbd> flag for review.",
       resume: t => `⏯ Resume (${t} left) →`, restart: "Discard and start over", start: "Start exam →",
       last: (r, n, d) => `📋 Review last attempt (${r}/${n} · ${d})`,
-      pastNote: d => `📋 This is the attempt you submitted at ${d}, saved in this browser (nobody else sees your answers).`,
+      pastNote: d => `📋 This is the attempt you submitted at ${d}, only you can see it (nobody else sees your answers).`,
       timeLeft: "Time left", answered: "Answered", submit: "Submit ✓", confirm: m => `${m} unanswered · click again to submit`,
       qNo: (i, n) => `Question ${i}/${n}`, flag: "🚩 Flag", flagTitle: "Flag for review (F)", prev: "← Previous", next: "Next →",
       pick: n => `Choose ${n}.`, grid: "Questions", gridQ: k => `Question ${k}`, gridDone: " (answered)", gridFlag: " (flagged)",
@@ -1005,6 +1005,7 @@
       <h1>Thi thử</h1>
       <p class="lesson-summary">Đề tính giờ, làm hết rồi nộp. Nộp xong mới chấm điểm và xem lại từng câu kèm giải thích chi tiết.</p>
       <section class="step-card on-panel"></section>
+      <section class="step-card acc-panel" hidden></section>
       ${kcnaCards()}
       <h2 class="exam-h2">📚 Theo chủ đề trên site</h2>
       <p class="lesson-summary">Trộn câu hỏi của mọi bài trong chủ đề, đúng từ 80% là đạt.</p>
@@ -1018,6 +1019,7 @@
         </a>`;
       }).join("")}</div>`;
     examOnline({ w: "" }, [examPanel]);
+    examAccount();
   }
 
   // khung giới thiệu đề + nút bắt đầu (chưa tính giờ); cfg: {crumbs, title, chips, summary, rules[], extra, start, resume}
@@ -1026,6 +1028,7 @@
       <div class="lesson-head"><h1>${c.title}</h1><div class="chips">${c.chips}${c.bilingual ? langSwitch() : ""}</div></div>
       <p class="lesson-summary">${c.summary}</p>
       <section class="step-card on-panel"></section>
+      <section class="step-card acc-panel" hidden></section>
       <section class="step-card exam-rules">
         <ul>${c.rules.map(r => `<li>${r}</li>`).join("")}
           <li>${tr("keys")}</li>
@@ -1084,6 +1087,7 @@
     });
     const label = `Thi thử ${t.title}`;
     examOnline({ w: label }, [examPanel]);
+    examAccount();
     const cfg = qs => ({
       key: t.id, label, crumbs, qs, sec: n * TOPIC_SEC, pass: PASS, groupLabel: "Bài", persist: true,
       groups: ls.map(l => ({ id: l.title, title: l.title, href: `#/${l.id}/1` })),
@@ -1138,9 +1142,31 @@
   }
   // "Ai đang chơi / Ai đang thi" (online.js, online-config.js, online.css): tải khi mở tab Thực hành hoặc Thi thử.
   // Tải lỗi thì bỏ qua: các tab vẫn chạy, chỉ không có danh sách người đang online.
-  let onlineLoading = null;
+  let onlineLoading = null, configLoading = null, accLoading = null;
+  const loadConfig = () => configLoading ||= loadScript("online-config.js").catch(e => { configLoading = null; throw e; });
   const loadOnline = () => onlineLoading ||= Promise.all([loadStyle("online.css"),
-    loadScript("online-config.js").then(() => loadScript("online.js"))]).catch(() => { onlineLoading = null; });
+    loadConfig().then(() => loadScript("online.js"))]).catch(() => { onlineLoading = null; });
+  // Tài khoản (tai-khoan.js): lưu điểm cao nhất và bài nộp gần nhất của mỗi đề lên /users/<uid>, đăng nhập ở máy khác
+  // là có lại. Gộp với dữ liệu trên máy: điểm lấy tỉ lệ cao hơn, bài gần nhất lấy bài nộp sau.
+  const loadAccount = () => accLoading ||= Promise.all([loadOnline(), loadConfig().then(() => loadScript("tai-khoan.js"))]).then(() => {
+    HTB_ACCOUNT.init({
+      local: () => ({ best: examScores, last: store.get(LAST_KEY, {}) || {} }),
+      apply: m => { for (const k in m.best) examScores[k] = m.best[k]; store.set("htb-exam", examScores); store.set(LAST_KEY, m.last); accChanged(); },
+      clear: () => { for (const k in examScores) delete examScores[k]; store.set("htb-exam", examScores); store.set(LAST_KEY, {}); accChanged(); },
+    });
+  }).catch(() => { accLoading = null; });
+  // dữ liệu vừa đổi (đồng bộ / xoá): vẽ lại thanh bên, và trang chọn đề / giới thiệu đề nếu đang xem (không đụng bài đang làm)
+  function accChanged() {
+    renderNav();
+    if (mode === "exam" && !exam) fromHash();
+  }
+  function examAccount() {
+    const tk = navToken;
+    loadAccount().then(() => {
+      if (tk !== navToken || mode !== "exam" || !window.HTB_ACCOUNT) return;
+      HTB_ACCOUNT.mount($(".acc-panel"));
+    });
+  }
   // phòng thi: gửi trạng thái của mình (xem đầu online.js) và gắn các ô danh sách [selector, opts] trong #browse;
   // bỏ qua nếu người dùng đã sang trang khác trong lúc tải
   function examOnline(state, mounts) {
@@ -1220,7 +1246,8 @@
   }
   const savedRun = key => runs()[key] || null;
   const clearRun = key => { const all = runs(); delete all[key]; store.set(RUN_KEY, all); };
-  // Bài nộp gần nhất của mỗi đề (chỉ trên trình duyệt này, có cả đáp án đã chọn nên không bao giờ gửi đi):
+  // Bài nộp gần nhất của mỗi đề (có cả đáp án đã chọn nên không bao giờ gửi cho người khác; đã đăng nhập tài khoản thì
+  // lưu thêm ở /users/<uid> của chính mình, xem tai-khoan.js):
   // { [key]: { qs, ans, flags, used, timeout, at, r, n } }. Đề KCNA lưu [id, thứ tự đáp án] để đổi VI / EN vẫn được;
   // đề theo chủ đề sinh ngẫu nhiên nên lưu nguyên câu.
   const LAST_KEY = "htb-exam-last";
@@ -1228,9 +1255,11 @@
   const forgetRun = key => { const all = store.get(LAST_KEY, {}) || {}; delete all[key]; store.set(LAST_KEY, all); };
   function saveLast() {
     const all = store.get(LAST_KEY, {}) || {};
-    all[exam.key] = { qs: exam.qs.map(q => q.bank ? [q.id, q.order] : q), ans: exam.ans, flags: exam.flags, used: exam.used,
+    const run = all[exam.key] = { qs: exam.qs.map(q => q.bank ? [q.id, q.order] : q), ans: exam.ans, flags: exam.flags, used: exam.used,
       timeout: exam.timeout, at: Date.now(), r: exam.result.r, n: exam.qs.length };
     store.set(LAST_KEY, all);
+    // đã đăng nhập tài khoản: lưu luôn lên máy chủ (chỉ chính chủ đọc được)
+    if (window.HTB_ACCOUNT) HTB_ACCOUNT.save(exam.key, examScores[exam.key], run);
   }
   const fmtWhen = t => { const d = new Date(t), z = v => String(v).padStart(2, "0"); return `${z(d.getHours())}:${z(d.getMinutes())} ${z(d.getDate())}/${z(d.getMonth() + 1)}`; };
   // mở lại trang kết quả của bài đã lưu (không tính điểm lại, không báo "vừa nộp" cho người khác)
@@ -1268,6 +1297,7 @@
     // chữ phụ thuộc ngôn ngữ (crumbs, nhãn nút quay lại) tính lại mỗi lần vẽ nên đổi VI / EN giữa chừng vẫn đúng
     const label = setNo ? `KCNA · Đề ${setNo}` : "KCNA · Đề ngẫu nhiên";
     examOnline({ w: label }, [examPanel]);
+    examAccount();
     const cfg = qs => ({
       key, label, qs, sec: KCNA.minutes * 60, pass: KCNA.pass, persist: true, bilingual: true,
       crumbs: () => crumbsHtml([`${esc(KCNA.title)}`, `<b>${tr("setName", setNo)}</b>`]), groupLabel: () => tr("domain"),

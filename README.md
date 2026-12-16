@@ -103,6 +103,25 @@ Nếu `databaseURL` để trống, đây là chế độ thử: chỉ các tab t
            "t": { ".validate": "newData.val() === now" },
            "$other": { ".validate": false }
          }
+       },
+       "users": {
+         "$k": {
+           ".read": true,
+           ".write": "$k.matches(/^[0-9a-f]{32}$/)",
+           ".validate": "newData.hasChild('n')",
+           "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
+           "best": { "$e": { ".validate": "newData.hasChildren(['best', 'total']) && newData.child('best').isNumber() && newData.child('total').isNumber()" } },
+           "last": { "$e": { ".validate": "newData.isString() && newData.val().length <= 200000" } },
+           "t": { ".validate": "newData.val() === now" },
+           "$other": { ".validate": false }
+         }
+       },
+       "names": {
+         "$h": {
+           ".read": true,
+           ".write": "!data.exists()",
+           ".validate": "$h.matches(/^[0-9a-f]{32}$/) && newData.val() === true"
+         }
        }
      }
    }
@@ -110,13 +129,23 @@ Nếu `databaseURL` để trống, đây là chế độ thử: chỉ các tab t
 
    Nhánh `/results` giữ bài đã nộp trong ngày (tới 0h giờ Việt Nam) cho bảng theo dõi: mỗi người, mỗi đề một mục `<mã người>-<băm tên đề>` gồm tên, đề, số câu đúng, số câu, đạt, kết quả theo phần và giờ nộp. Chưa thêm nhánh này thì trang vẫn chạy, chỉ là bảng theo dõi không còn giữ người đã thoát.
 
+   Nhánh `/users` và `/names` dành cho tài khoản (xem mục Tài khoản bên dưới). Cả hai chỉ đọc được từng mục chứ không liệt kê được: `/users/<khoá>` chỉ tìm ra được khi biết đúng tên và mật khẩu, `/names/<băm tên>` chỉ ghi được một lần.
+
 4. Chép địa chỉ database ở đầu tab **Data** (dạng `https://<project>-default-rtdb.asia-southeast1.firebasedatabase.app`) vào `databaseURL` trong `online-config.js`.
 
-Trang gọi thẳng REST API của Firebase: nghe thay đổi bằng `EventSource`, ghi bằng `fetch`. Vì vậy không cần tải SDK, và mở `file://` vẫn chạy. REST không tự xoá người đã tắt máy, nên mỗi trang gửi lại trạng thái mỗi 20 giây; ai im quá 70 giây thì không còn hiện trong danh sách. Khi rời tab hoặc đóng trang, trang tự xoá mục của mình ở `/online`. Bài đã nộp ở `/results` thì ở lại: bảng theo dõi hiện nó tới 0h đêm đó (giờ Việt Nam, mọi máy như nhau), sau đó trình duyệt nào đang mở tab Thi thử thấy mục của hôm trước (quá 0h hơn một tiếng, chừa lệch đồng hồ) sẽ xoá nó (Firebase không tự xoá theo thời gian). Không có đăng nhập: ai biết địa chỉ database cũng ghi được vào `/online` và `/results` (luật trên chỉ giới hạn hình dạng dữ liệu), nên điểm trong danh sách là để vui, không phải bảng xếp hạng chính thức.
+### Tài khoản
+
+Ô **🔐 Đăng nhập** ở trang Thi thử và trang giới thiệu đề: nhập tên và mật khẩu (ít nhất 6 ký tự) rồi bấm **Vào**. Tên đã có tài khoản thì đăng nhập và lấy kết quả các lần thi về; tên chưa có thì trang hỏi “Tạo tài khoản mới?”, đồng ý mới tạo. Tên phân biệt chữ hoa / thường và có dấu / không dấu (“Thanh”, “thanh”, “Thành” là ba tài khoản), chỉ bỏ khoảng trắng thừa.
+
+Đã đăng nhập thì điểm cao nhất (`htb-exam`) và bài nộp gần nhất của mỗi đề (`htb-exam-last`, gồm cả đáp án đã chọn) được lưu thêm ở `/users/<uid>` trên Firebase; sang máy khác đăng nhập là có lại, kể cả nút **📋 Xem lại bài lần trước**. Dữ liệu trên máy và trên tài khoản được gộp: điểm lấy tỉ lệ cao hơn, bài gần nhất lấy bài nộp sau. Đồng bộ khi đăng nhập, khi mở trang Thi thử (tối đa mỗi 30 giây một lần), khi bấm **↻ Đồng bộ** và ngay sau khi nộp bài. **Đăng xuất** đồng bộ lần cuối rồi xoá kết quả khỏi trình duyệt (tài khoản vẫn giữ), để người dùng máy sau không thấy; nếu không đồng bộ được thì giữ lại trên máy.
+
+Không dùng Firebase Authentication (không cần `apiKey`), chỉ dùng database ở trên. Tên và mật khẩu được trộn bằng PBKDF2-SHA256 (100 000 vòng, muối là tên) thành một khoá 32 ký tự hex; dữ liệu nằm ở `/users/<khoá>`, nên phải gõ đúng cả tên lẫn mật khẩu mới tìm ra. `/names/<SHA-256 của tên>` = `true` đánh dấu tên đã có người dùng, để phân biệt “sai mật khẩu” với “tên chưa có”. Mật khẩu không gửi đi đâu và không được lưu; trình duyệt chỉ giữ tên và khoá ở `localStorage["htb-acc"]` (Đăng xuất xoá). Giới hạn của cách đơn giản này: máy chủ không chặn đoán mật khẩu liên tục (nên đặt mật khẩu khó đoán), không đổi hay lấy lại được mật khẩu, và ai đó có thể chiếm trước một tên. Lúc đăng nhập mà chưa có tên trong phòng “Ai đang thi” thì trang lấy luôn tên tài khoản. Mã nằm ở `tai-khoan.js`, tải cùng `online.js`.
+
+Trang gọi thẳng REST API của Firebase: nghe thay đổi bằng `EventSource`, ghi bằng `fetch`. Vì vậy không cần tải SDK, và mở `file://` vẫn chạy. REST không tự xoá người đã tắt máy, nên mỗi trang gửi lại trạng thái mỗi 20 giây; ai im quá 70 giây thì không còn hiện trong danh sách. Chỉ có hai trạng thái online / offline: đang làm bài thi (đã bắt đầu, chưa nộp) thì luôn online, kể cả khi chuyển sang tab khác; ngoài lúc đó, không thao tác gì trên trang (bấm, gõ, cuộn, rê chuột) quá 5 phút là offline (trang xoá mục của mình), thao tác lại là online ngay. Khi rời tab hoặc đóng trang, trang tự xoá mục của mình ở `/online`. Bài đã nộp ở `/results` thì ở lại: bảng theo dõi hiện nó tới 0h đêm đó (giờ Việt Nam, mọi máy như nhau), sau đó trình duyệt nào đang mở tab Thi thử thấy mục của hôm trước (quá 0h hơn một tiếng, chừa lệch đồng hồ) sẽ xoá nó (Firebase không tự xoá theo thời gian). Không có đăng nhập: ai biết địa chỉ database cũng ghi được vào `/online` và `/results` (luật trên chỉ giới hạn hình dạng dữ liệu), nên điểm trong danh sách là để vui, không phải bảng xếp hạng chính thức.
 
 ## Thi thử
 
-Tab **🎓 Thi thử** (địa chỉ `#/thi-thu`, hoặc `#/thi-thu/<mã-chủ-đề>`) là một đề tính giờ cho cả chủ đề: tối đa 20 câu, 60 giây mỗi câu, lấy từ câu trắc nghiệm viết tay và câu “chọn lệnh” của mọi bài trong chủ đề, chia đều theo bài. Chọn đáp án chưa báo đúng sai, được đổi và quay lại câu trước; hết giờ thì tự nộp. Nộp xong mới chấm: điểm, kết quả theo từng bài (link ôn lại) và xem lại từng câu kèm giải thích. Đúng từ 80% là đạt; điểm cao nhất lưu trong `localStorage` (khoá `htb-exam`). Bài nộp gần nhất của mỗi đề (câu hỏi, đáp án đã chọn, đánh dấu) lưu ở `localStorage["htb-exam-last"]`: trang giới thiệu đề có nút **📋 Xem lại bài lần trước** mở lại đúng trang kết quả đó (làm lại đề thì ghi đè). Dữ liệu này chỉ nằm trên trình duyệt của bạn, không gửi đi đâu. Phím tắt: `1`–`4` / `A`–`D` chọn đáp án, `←` `→` sang câu trước / sau.
+Tab **🎓 Thi thử** (địa chỉ `#/thi-thu`, hoặc `#/thi-thu/<mã-chủ-đề>`) là một đề tính giờ cho cả chủ đề: tối đa 20 câu, 60 giây mỗi câu, lấy từ câu trắc nghiệm viết tay và câu “chọn lệnh” của mọi bài trong chủ đề, chia đều theo bài. Chọn đáp án chưa báo đúng sai, được đổi và quay lại câu trước; hết giờ thì tự nộp. Nộp xong mới chấm: điểm, kết quả theo từng bài (link ôn lại) và xem lại từng câu kèm giải thích. Đúng từ 80% là đạt; điểm cao nhất lưu trong `localStorage` (khoá `htb-exam`). Bài nộp gần nhất của mỗi đề (câu hỏi, đáp án đã chọn, đánh dấu) lưu ở `localStorage["htb-exam-last"]`: trang giới thiệu đề có nút **📋 Xem lại bài lần trước** mở lại đúng trang kết quả đó (làm lại đề thì ghi đè). Dữ liệu này nằm trên trình duyệt của bạn, không bao giờ gửi cho người khác; nếu đăng nhập tài khoản thì được lưu thêm vào tài khoản của bạn (xem mục Tài khoản). Phím tắt: `1`–`4` / `A`–`D` chọn đáp án, `←` `→` sang câu trước / sau.
 
 ### Đề KCNA
 

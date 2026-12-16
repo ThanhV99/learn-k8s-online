@@ -108,3 +108,20 @@ li.fail .on-b-stat small { color: #ff8b7d; font-weight: 700; }
 @media (min-width: 1280px) {
   .on-with-board .on-panel[data-room="exam"] .on-list, .on-with-board .on-panel[data-room="exam"] .on-empty { display: none; }
 }
+
+/* tài khoản (tai-khoan.js): dùng lại .on-form / .on-me / .on-err của ô "Ai đang thi" */
+.acc-panel { margin: 8px 0 6px; padding-block: 6px; }
+.acc-panel[hidden] { display: none; }
+.acc-panel .acc-me { margin: 4px 0; }
+.acc-panel .acc-me .muted { font-size: 12px; }
+.acc-form { margin: 4px 0; }
+.acc-form input { min-width: 11em; }
+.acc-note { margin: 4px 0 0; font-size: 12px; }
+.acc-ask p { margin: 4px 0; font-size: 13.5px; }
+.acc-ask-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+/* trạng thái online / offline của từng dòng trên bảng theo dõi */
+.on-b-who small.on-b-state { display: flex; align-items: center; gap: 5px; margin-top: 1px; }
+.on-b-st { display: inline-block; width: 7px; height: 7px; background: #5c5470; box-shadow: 1px 1px 0 #0a090e; }
+.on-b-st.on { background: #7fd46c; }
+.on-b-list li.off { opacity: .62; }
+.on-b-list li.off:hover, .on-b-list li.off:focus-within { opacity: 1; }
