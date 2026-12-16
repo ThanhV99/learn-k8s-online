@@ -126,3 +126,9 @@ li.fail .on-b-stat small { color: #ff8b7d; font-weight: 700; }
 .on-b-list li.off { opacity: .62; }
 .on-b-list li.off:hover, .on-b-list li.off:focus-within { opacity: 1; }
 .acc-form .btn, .acc-ask .btn.go { min-width: 0; flex: 0 0 auto; }
+/* bảng theo dõi: các câu sai của một người (câu hỏi, đáp án đã chọn, đáp án đúng) */
+.on-b-wa { padding: 5px 0 7px; border-top: 1px dashed #4a4060; }
+.on-b-wq { margin-top: 6px; padding: 5px 6px; background: var(--px-row); border-left: 2px solid #4a4060; }
+.on-b-wqq { color: var(--px-ink); overflow-wrap: anywhere; }
+.on-b-pick { margin-top: 3px; color: #ff8b7d; overflow-wrap: anywhere; }
+.on-b-right { margin-top: 1px; color: #7fd46c; overflow-wrap: anywhere; }

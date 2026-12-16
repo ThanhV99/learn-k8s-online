@@ -855,7 +855,8 @@
   // Làm hết rồi mới nộp (không báo đúng/sai từng câu), nộp xong mới chấm và xem lại kèm giải thích, sơ đồ.
   // Vẽ vào #browse như trang duyệt (không dùng sơ đồ bài học). Điểm cao nhất lưu ở localStorage["htb-exam"].
   // ======================================================================
-  const TOPIC_MAX = 20, TOPIC_SEC = 60;  // đề theo chủ đề: tối đa 20 câu, 60 giây mỗi câu
+  const TOPIC_MAX = 20, TOPIC_SEC = 60;
+  const WA_MAX = 12000;                   // độ dài tối đa (ký tự JSON) của danh sách câu sai gửi lên bảng theo dõi, khớp luật Firebase  // đề theo chủ đề: tối đa 20 câu, 60 giây mỗi câu
   const KCNA = (window.EXAMS || []).find(x => x.id === "kcna");
   const examScores = store.get("htb-exam", {});  // {mã đề: {best, total}}; mã đề = mã chủ đề hoặc "kcna-1", "kcna-ngau-nhien"…
   let exam = null;
@@ -885,7 +886,7 @@
       keys: "Phím tắt: <kbd>1</kbd>–<kbd>5</kbd> / <kbd>A</kbd>–<kbd>E</kbd> chọn đáp án, <kbd>←</kbd> <kbd>→</kbd> sang câu trước / sau, <kbd>F</kbd> đánh dấu câu để xem lại.",
       resume: t => `⏯ Làm tiếp (còn ${t}) →`, restart: "Bỏ bài cũ, làm lại từ đầu", start: "Bắt đầu thi →",
       last: (r, n, d) => `📋 Xem lại bài lần trước (${r}/${n} · ${d})`,
-      pastNote: d => `📋 Đây là bài bạn nộp lúc ${d}, chỉ bạn xem được (người khác không thấy đáp án bạn chọn).`,
+      pastNote: d => `📋 Đây là bài bạn nộp lúc ${d}, người khác chỉ thấy đáp án bạn chọn ở các câu sai, sau khi nộp.`,
       timeLeft: "Thời gian còn lại", answered: "Đã làm", submit: "Nộp bài ✓", confirm: m => `Còn ${m} câu chưa làm · bấm lần nữa để nộp`,
       qNo: (i, n) => `Câu ${i}/${n}`, flag: "🚩 Đánh dấu", flagTitle: "Đánh dấu để xem lại (F)", prev: "← Câu trước", next: "Câu sau →",
       pick: n => `Chọn ${n} đáp án.`, grid: "Danh sách câu", gridQ: k => `Câu ${k}`, gridDone: " (đã làm)", gridFlag: " (đánh dấu)",
@@ -912,7 +913,7 @@
       keys: "Shortcuts: <kbd>1</kbd>–<kbd>5</kbd> / <kbd>A</kbd>–<kbd>E</kbd> pick an answer, <kbd>←</kbd> <kbd>→</kbd> previous / next question, <kbd>F</kbd> flag for review.",
       resume: t => `⏯ Resume (${t} left) →`, restart: "Discard and start over", start: "Start exam →",
       last: (r, n, d) => `📋 Review last attempt (${r}/${n} · ${d})`,
-      pastNote: d => `📋 This is the attempt you submitted at ${d}, only you can see it (nobody else sees your answers).`,
+      pastNote: d => `📋 This is the attempt you submitted at ${d}, others only see your answers to the questions you got wrong, after you submit.`,
       timeLeft: "Time left", answered: "Answered", submit: "Submit ✓", confirm: m => `${m} unanswered · click again to submit`,
       qNo: (i, n) => `Question ${i}/${n}`, flag: "🚩 Flag", flagTitle: "Flag for review (F)", prev: "← Previous", next: "Next →",
       pick: n => `Choose ${n}.`, grid: "Questions", gridQ: k => `Question ${k}`, gridDone: " (answered)", gridFlag: " (flagged)",
@@ -1566,14 +1567,24 @@
         `<button data-q="${k}" class="${rvKind(k)}${flags[k] ? " flag" : ""}" title="${tr("gridQ", k + 1)}">${k + 1}</button>`).join("")}</nav>
       <ol class="exam-review">${idx.map(review).join("")}</ol>`;
     $("#exam-again").onclick = withName(exam.again);
-    // kết quả theo phần cho bảng theo dõi: "tên phần|đúng|tổng|các câu sai" (không gửi đáp án đã chọn)
+    // kết quả theo phần cho bảng theo dõi: "tên phần|đúng|tổng|các câu sai"
     const gs = exam.groups.map(g => {
       const ks = exam.qs.map((q, k) => q.group === g.id ? k : -1).filter(k => k >= 0);
       const title = String(val(g.title)).replace(/[|;]/g, "/").slice(0, 40);
       return ks.length ? `${title}|${ks.filter(k => ok[k]).length}|${ks.length}|${ks.filter(k => !ok[k]).map(k => k + 1).join(" ")}` : "";
     }).filter(Boolean).join(";");
+    // các câu sai / bỏ trống cho bảng theo dõi (chỉ gửi sau khi nộp, câu đúng không gửi):
+    // JSON [[số câu, câu hỏi, [đáp án đã chọn], [đáp án đúng]], …], theo ngôn ngữ đang xem; dài quá thì bớt câu ở cuối
+    const cut = (s, m) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > m ? s.slice(0, m - 1) + "…" : s; };
+    const wrong = exam.qs.map((q, k) => {
+      if (ok[k]) return null;
+      const v = view(q);
+      return [k + 1, cut(v.prompt, 160), exam.ans[k].map(i => cut(v.opts[i], 100)), q.options.map((o, i) => o.ok ? cut(v.opts[i], 100) : null).filter(x => x != null)];
+    }).filter(Boolean);
+    while (wrong.length && JSON.stringify(wrong).length > WA_MAX) wrong.pop();
+    const wa = wrong.length ? JSON.stringify(wrong) : "";
     // xem lại bài cũ: chỉ báo "đang xem đề", không gửi lại kết quả như bài vừa nộp
-    examOnline(exam.past ? { w: exam.label } : { w: exam.label, f: 1, st: r, qn: n, p: pass ? 1 : 0, gs }, [examPanel]);
+    examOnline(exam.past ? { w: exam.label } : { w: exam.label, f: 1, st: r, qn: n, p: pass ? 1 : 0, gs, wa }, [examPanel]);
     if (figObserver) document.querySelectorAll("#browse .exam-fig svg").forEach(s => figObserver.observe(s));
     else document.querySelectorAll("#browse .exam-fig svg").forEach(playFig);
     const match = (f, li) => f === "all" || (f === "wrong" ? li.matches(".bad:not(.skip)") : f === "skip" ? li.matches(".skip")

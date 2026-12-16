@@ -40,7 +40,7 @@
   // hoặc v cũ) bị máy chủ từ chối nên không ghi lại được mục đã bị xoá. Đổi cách hoạt động mà muốn cắt tab cũ:
   // tăng VER ở đây và trong luật (README) cùng lúc.
   const VER = 2;
-  const BEAT = 20000, STALE = 70000, LINGER = 600, NAME_MAX = 24, LABEL_MAX = 60, GS_MAX = 2000;
+  const BEAT = 20000, STALE = 70000, LINGER = 600, NAME_MAX = 24, LABEL_MAX = 60, GS_MAX = 2000, WA_MAX = 12000;
   // Bảng theo dõi xoá lúc 0h mỗi ngày theo giờ Việt Nam (UTC+7), giống nhau ở mọi máy dù máy đặt múi giờ nào
   const DAY = 24 * 3600 * 1000, TZ = 7 * 3600 * 1000, GRACE = 3600 * 1000;
   const dayStart = () => Math.floor((now() + TZ) / DAY) * DAY - TZ;   // 0h hôm nay (giờ máy chủ)
@@ -48,7 +48,7 @@
   const KEY_ID = "htb-online-id";
   const ROOMS = {
     game: { who: "Ai đang chơi", verb: "chơi", place: "Thực hành", tell: "tên, màn bạn đang mở và tổng số sao" },
-    exam: { who: "Ai đang thi", verb: "thi", place: "Thi thử", need: "Bắt buộc đăng nhập mới vào phòng thi được.", tell: "tên, đề bạn đang làm, bạn đang ở câu nào, và sau khi nộp: số câu đúng, đạt hay chưa, số câu đúng từng phần và số thứ tự các câu sai (bài đã nộp ở lại trên bảng theo dõi tới 0h đêm nay, kể cả khi bạn đã thoát). Không ai thấy bạn chọn đáp án gì" },
+    exam: { who: "Ai đang thi", verb: "thi", place: "Thi thử", need: "Bắt buộc đăng nhập mới vào phòng thi được.", tell: "tên, đề bạn đang làm, bạn đang ở câu nào, và sau khi nộp: số câu đúng, đạt hay chưa, số câu đúng từng phần, các câu sai kèm đáp án bạn đã chọn và đáp án đúng (bài đã nộp ở lại trên bảng theo dõi tới 0h đêm nay, kể cả khi bạn đã thoát). Câu làm đúng và mọi thứ trước khi nộp thì không ai thấy" },
   };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // id và tên: localStorage khi có Firebase (giữ qua lần tắt Chrome), sessionStorage ở chế độ thử (mỗi tab một người)
@@ -90,10 +90,18 @@
   const views = new Set();                 // các ô đang hiển thị danh sách
   const known = new Map();                 // id → mục đã thấy lần trước, để báo "vừa vào" / "vừa thêm sao" / "vừa nộp"
 
-  function state0() { return { w: "", st: 0, q: 0, qn: 0, f: 0, p: 0, gs: "" }; }
+  function state0() { return { w: "", st: 0, q: 0, qn: 0, f: 0, p: 0, gs: "", wa: "" }; }
   function norm(s) {
     return { w: clean(s.w, LABEL_MAX), st: int(s.st, 999), q: int(s.q, 999), qn: int(s.qn, 999), f: s.f ? 1 : 0, p: s.f && s.p ? 1 : 0,
-      gs: s.f && typeof s.gs === "string" ? s.gs.replace(/[\u0000-\u001f<>]/g, "").slice(0, GS_MAX) : "" };
+      gs: s.f && typeof s.gs === "string" ? s.gs.replace(/[\u0000-\u001f<>]/g, "").slice(0, GS_MAX) : "",
+      wa: s.f && typeof s.wa === "string" && s.wa.length <= WA_MAX ? s.wa : "" };
+  }
+  // wa (các câu sai, JSON do người khác gửi) → [{ k, q, pick: [..], right: [..] }]; đọc phòng thủ, hiện ra luôn esc
+  function parseWa(wa) {
+    let a; try { a = JSON.parse(wa || "[]"); } catch (e) { return []; }
+    const str = (x, m) => String(x == null ? "" : x).slice(0, m);
+    const arr = (x, m) => (Array.isArray(x) ? x.slice(0, 8).map(y => str(y, m)) : []);
+    return Array.isArray(a) ? a.slice(0, 200).filter(Array.isArray).map(x => ({ k: int(x[0], 999), q: str(x[1], 200), pick: arr(x[2], 120), right: arr(x[3], 120) })) : [];
   }
   // gs → [{ title, right, total, wrong: [số câu] }]; dữ liệu của người khác nên đọc phòng thủ
   function parseGs(gs) {
@@ -111,7 +119,8 @@
     const n = clean(r.n, NAME_MAX), w = clean(r.w, LABEL_MAX), t = +r.t;
     if (!n || !w || !isFinite(t)) return null;
     return { n, w, t, r: "exam", f: 1, q: 0, st: int(r.st, 999), qn: int(r.qn, 999), p: r.p ? 1 : 0,
-      gs: typeof r.gs === "string" ? r.gs.replace(/[\u0000-\u001f<>]/g, "").slice(0, GS_MAX) : "" };
+      gs: typeof r.gs === "string" ? r.gs.replace(/[\u0000-\u001f<>]/g, "").slice(0, GS_MAX) : "",
+      wa: typeof r.wa === "string" && r.wa.length <= WA_MAX ? r.wa : "" };
   }
   // bài của hôm trước: ẩn ngay từ 0h, quá 0h một tiếng (chừa lệch đồng hồ) thì xoá trên máy chủ (một lần mỗi khoá)
   function prune() {
@@ -252,7 +261,10 @@
     sendRes(k, b) {
       const put = x => fetch(`${DB}/results/${k}.json`, { method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...x, t: { ".sv": "timestamp" } }) });
-      return put(b).then(r => (!r.ok && b.gs ? put(noGs(b)) : r)).then(r => (r.ok ? 0 : r.status), () => -1);
+      // luật cũ chưa có wa / gs: bị từ chối thì bỏ dần (wa trước, rồi gs) và gửi lại
+      const noWa = x => { const c = { ...x }; delete c.wa; return c; };
+      return put(b).then(r => (!r.ok && b.wa ? put(noWa(b)) : r)).then(r => (!r.ok && b.gs ? put(noGs(noWa(b))) : r))
+        .then(r => (r.ok ? 0 : r.status), () => -1);
     },
     removeRes(k) { fetch(`${DB}/results/${k}.json`, { method: "DELETE" }).catch(() => {}); },
     close() { if (es) es.close(); if (esRes) esRes.close(); es = esRes = null; },
@@ -293,7 +305,7 @@
 
   // ---------- vòng đời ----------
   // gs chỉ gửi khi có (sau khi nộp), để luật Firebase cũ (chưa có gs) vẫn nhận các lần ghi khác
-  const body = () => { const b = { n: myName, r: room, ...mine, v: VER }; if (!b.gs) delete b.gs; return b; };
+  const body = () => { const b = { n: myName, r: room, ...mine, v: VER }; delete b.wa; if (!b.gs) delete b.gs; return b; };   // wa chỉ lưu ở /results
   // Chỉ có hai trạng thái, online / offline:
   //   • đang làm bài thi (đã bắt đầu, chưa nộp) → luôn online, kể cả khi chuyển sang tab khác;
   //   • ngoài ra: có thao tác trên trang (bấm, gõ, cuộn, rê chuột) trong IDLE ms gần nhất → online, quá thì offline.
@@ -330,6 +342,7 @@
     if (room !== "exam" || !mine.f || !mine.w || !myName || !myAcct || resDenied) return;
     const b = { n: myName, w: mine.w, st: mine.st, qn: mine.qn, p: mine.p, v: VER };
     if (mine.gs) b.gs = mine.gs;
+    if (mine.wa) b.wa = mine.wa;
     const sig = JSON.stringify(b);
     if (sig === lastRes) return;
     lastRes = sig;
@@ -529,12 +542,17 @@
     // thanh kiểu thanh máu: đã nộp = tỉ lệ đúng (xanh đạt / đỏ chưa đạt), đang làm = tiến độ câu
     const pct = p.qn ? Math.round((p.f ? p.st : p.q) / p.qn * 100) : 0;
     const bar = p.f || p.q ? `<span class="on-b-bar ${p.f ? (p.p ? "ok" : "bad") : "go"}" aria-hidden="true"><i style="width:${pct}%"></i></span>` : "";
-    const groups = p.f ? parseGs(p.gs) : [];
+    const groups = p.f ? parseGs(p.gs) : [], wrongs = p.f && open ? parseWa(p.wa) : [];
+    // các câu sai: câu hỏi, đáp án người đó chọn (✕) và đáp án đúng (✓)
+    const waHtml = !wrongs.length ? "" : `<div class="on-b-wa"><div class="on-b-gh"><span>Các câu sai / bỏ trống</span></div>${wrongs.map(w => `<div class="on-b-wq">
+        <div class="on-b-wqq"><b>Câu ${w.k}.</b> ${esc(w.q)}</div>
+        <div class="on-b-pick">✕ ${w.pick.length ? w.pick.map(esc).join(" · ") : "<i>không chọn</i>"}</div>
+        <div class="on-b-right">✓ ${w.right.map(esc).join(" · ")}</div></div>`).join("")}</div>`;
     const detail = !open ? "" : p.f
       ? `<div class="on-b-detail">${groups.length ? groups.map(g => `<div class="on-b-g"><div class="on-b-gh"><span>${esc(g.title)}</span>
             <b class="${g.right < g.total ? "bad" : "ok"}">${g.right}/${g.total}</b></div>
             ${g.wrong.length ? `<div class="on-b-wr">Sai / bỏ trống (${g.wrong.length}): câu ${g.wrong.join(", ")}</div>` : `<div class="on-b-wr ok">Đúng hết ✓</div>`}</div>`).join("")
-          : `<p class="muted">Không có chi tiết theo phần.</p>`}</div>`
+          : `<p class="muted">Không có chi tiết theo phần.</p>`}${waHtml}</div>`
       : `<div class="on-b-detail muted">${p.q ? `Chưa nộp bài, đang làm câu ${p.q}/${p.qn}.` : "Chưa bắt đầu làm bài."} Nộp xong mới xem được câu sai.</div>`;
     // trạng thái: ô vuông xanh = đang online (đang mở tab Thi thử), xám = đã thoát; đã nộp thì kèm giờ nộp
     const state = `<i class="on-b-st ${p.on ? "on" : "off"}" aria-hidden="true"></i>${p.on ? "online" : "offline"}`;
