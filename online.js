@@ -27,22 +27,24 @@
    mỗi tab giả làm một người.
    Dữ liệu người khác gửi tới là không tin cậy: luôn esc và chỉ nhận đúng các trường đã biết.
 
-   Bài đã nộp còn được lưu riêng ở /results/<mã người>-<băm nhãn đề> = { n, w, st, qn, p, gs?, t } để bảng
-   theo dõi giữ kết quả trong ngày (tới 0h giờ Việt Nam, dayStart()) kể cả khi người đó đã thoát. Mỗi người, mỗi đề một mục (làm lại đề thì
-   ghi đè). Không ai dọn hộ trên máy chủ, nên trình duyệt nào đang mở bảng thấy mục quá hạn thì xoá nó. */
+   Bài đã nộp còn được lưu riêng ở /results/<mã người>-<băm nhãn đề> = { n, w, st, qn, p, gs?, c?, t } để bảng
+   theo dõi giữ kết quả mãi (không tự xoá), kể cả khi người đó đã thoát. Mỗi người, mỗi đề một mục: làm lại đề thì
+   ghi đè bằng kết quả mới nhất và tăng c (số lần đã nộp đề đó). "Ẩn mình" xoá các mục của mình.
+   Bài làm của lần nộp mới nhất (câu hỏi + đáp án đã chọn, chỉ gửi SAU khi nộp) nằm ở /sheets/<cùng khoá> = { a, t },
+   tách khỏi /results để luồng của bảng nhẹ: chỉ tải một bài khi có người bấm "Xem bài làm". Chuỗi a do app.js
+   tạo và giải (window.HTB_DECODE_SHEET), online.js chỉ chuyển đi và hiện ra. */
 (function () {
   "use strict";
   const CFG = window.HTB_ONLINE_CONFIG || {};
   const DB = String(CFG.databaseURL || "").trim().replace(/\/+$/, "");
   const BEAT = 20000, STALE = 70000, LINGER = 600, NAME_MAX = 24, LABEL_MAX = 60, GS_MAX = 2000;
-  // Bảng theo dõi xoá lúc 0h mỗi ngày theo giờ Việt Nam (UTC+7), giống nhau ở mọi máy dù máy đặt múi giờ nào
-  const DAY = 24 * 3600 * 1000, TZ = 7 * 3600 * 1000, GRACE = 3600 * 1000;
-  const dayStart = () => Math.floor((now() + TZ) / DAY) * DAY - TZ;   // 0h hôm nay (giờ máy chủ)
+  const SHEET_MAX = 20000, KEY_SHEETS = "htb-online-sheets";   // bài làm: độ dài tối đa; chế độ thử lưu ở localStorage
+  const KEY_COUNT = "htb-online-count";    // số lần đã nộp từng đề trên trình duyệt này (dự phòng khi /results bị xoá)
   const KEY_RES = "htb-online-res";        // chế độ thử: kết quả lưu ở localStorage, dùng chung các tab
   const KEY_ID = "htb-online-id", KEY_NAME = "htb-online-name";
   const ROOMS = {
     game: { who: "Ai đang chơi", verb: "chơi", place: "Thực hành", tell: "tên, màn bạn đang mở và tổng số sao" },
-    exam: { who: "Ai đang thi", verb: "thi", place: "Thi thử", need: "Bắt buộc nhập tên mới vào phòng thi được.", tell: "tên, đề bạn đang làm, bạn đang ở câu nào, và sau khi nộp: số câu đúng, đạt hay chưa, số câu đúng từng phần và số thứ tự các câu sai (bài đã nộp ở lại trên bảng theo dõi tới 0h đêm nay, kể cả khi bạn đã thoát; “Ẩn mình” xoá luôn). Không ai thấy bạn chọn đáp án gì" },
+    exam: { who: "Ai đang thi", verb: "thi", place: "Thi thử", need: "Bắt buộc nhập tên mới vào phòng thi được.", tell: "tên, đề bạn đang làm, bạn đang ở câu nào, và sau khi nộp: số câu đúng, đạt hay chưa, số câu đúng từng phần và số thứ tự các câu sai (bài đã nộp và số lần nộp mỗi đề ở lại trên bảng theo dõi, kể cả khi bạn đã thoát; “Ẩn mình” xoá luôn). Trước khi nộp không ai thấy bạn chọn đáp án gì; nộp xong thì người khác xem được bài làm của lần nộp mới nhất (câu hỏi và đáp án bạn chọn)" },
   };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // id và tên: localStorage khi có Firebase (giữ qua lần tắt Chrome), sessionStorage ở chế độ thử (mỗi tab một người)
@@ -81,7 +83,8 @@
   let muted = false, tabs = null;
   let results = {};                        // khoá "<mã người>-<băm đề>" → bài đã nộp (thô)
   let lastRes = "", resDenied = false;     // bài nộp đã gửi gần nhất (để không gửi lại mỗi nhịp tim); luật chưa có /results
-  const pruned = new Set();                // khoá đã gửi lệnh xoá vì quá hạn
+  let mySid = 0, countedSid = 0, myC = 1;
+  let mySheet = "", sheetSid = 0, sheetDenied = false;   // bài làm của lần nộp này, lần nộp đã gửi bài làm, luật chưa có /sheets  // mã lần nộp (app.js đặt lúc bấm nộp), lần nộp đã đếm, số lần của lần đó
   const views = new Set();                 // các ô đang hiển thị danh sách
   const known = new Map();                 // id → mục đã thấy lần trước, để báo "vừa vào" / "vừa thêm sao" / "vừa nộp"
 
@@ -105,18 +108,17 @@
     if (!r || typeof r !== "object") return null;
     const n = clean(r.n, NAME_MAX), w = clean(r.w, LABEL_MAX), t = +r.t;
     if (!n || !w || !isFinite(t)) return null;
-    return { n, w, t, r: "exam", f: 1, q: 0, st: int(r.st, 999), qn: int(r.qn, 999), p: r.p ? 1 : 0,
+    return { n, w, t, r: "exam", f: 1, q: 0, st: int(r.st, 999), qn: int(r.qn, 999), p: r.p ? 1 : 0, c: Math.max(1, int(r.c, 9999)),
       gs: typeof r.gs === "string" ? r.gs.replace(/[\u0000-\u001f<>]/g, "").slice(0, GS_MAX) : "" };
   }
-  // bài của hôm trước: ẩn ngay từ 0h, quá 0h một tiếng (chừa lệch đồng hồ) thì xoá trên máy chủ (một lần mỗi khoá)
-  function prune() {
-    const cut = dayStart() - GRACE;
-    for (const k in results) {
-      const t = +(results[k] || {}).t;
-      if (isFinite(t) && t < cut && now() - t > GRACE && !pruned.has(k)) { pruned.add(k); net.removeRes(k); }
-    }
-  }
-  const ago = t => { const m = Math.max(0, Math.round((now() - t) / 60000)); return m < 1 ? "vừa xong" : m < 60 ? `${m} phút trước` : `${Math.floor(m / 60)} giờ trước`; };
+  const ago = t => {
+    const m = Math.max(0, Math.round((now() - t) / 60000)), d = Math.floor(m / 1440);
+    if (m < 1) return "vừa xong";
+    if (m < 60) return `${m} phút trước`;
+    if (m < 1440) return `${Math.floor(m / 60)} giờ trước`;
+    if (d < 30) return d === 1 ? "hôm qua" : `${d} ngày trước`;
+    return new Date(t).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+  };
 
   // ---------- dữ liệu ----------
   const now = () => Date.now() + skew;
@@ -234,13 +236,12 @@
       es.addEventListener("patch", on(true));
       es.addEventListener("cancel", () => { status = "denied"; render(); });
       es.onerror = () => { status = es && es.readyState === 2 ? "error" : "connecting"; render(); };
-      // bài đã nộp hôm nay; luật chưa có /results thì máy chủ trả 401 và luồng tự đóng, bảng chỉ còn người online
+      // các bài đã nộp; luật chưa có /results thì máy chủ trả 401 và luồng tự đóng, bảng chỉ còn người online
       esRes = new EventSource(`${DB}/results.json`);
       const onRes = merge => e => {
         let m; try { m = JSON.parse(e.data); } catch (err) { return; }
         if (!m) return;
         results = applyTo(results, m.path, m.data, merge);
-        prune();
         board();
       };
       esRes.addEventListener("put", onRes(false));
@@ -261,13 +262,25 @@
     remove() {
       try { fetch(`${DB}/online/${myId}.json`, { method: "DELETE", keepalive: true }).catch(() => {}); } catch (e) { /* trang đang đóng */ }
     },
-    // lưu bài đã nộp; bị từ chối kèm gs thì thử lại không gs. Trả về mã lỗi HTTP (0 = được, -1 = mất mạng)
+    // lưu bài đã nộp; luật cũ từ chối trường mới thì thử lại bỏ c, rồi bỏ cả gs.
+    // Trả về mã lỗi HTTP (0 = được, -1 = mất mạng)
     sendRes(k, b) {
       const put = x => fetch(`${DB}/results/${k}.json`, { method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...x, t: { ".sv": "timestamp" } }) });
-      return put(b).then(r => (!r.ok && b.gs ? put(noGs(b)) : r)).then(r => (r.ok ? 0 : r.status), () => -1);
+      const noC = x => { const y = { ...x }; delete y.c; return y; };
+      return put(b)
+        .then(r => (!r.ok && b.c ? put(noC(b)) : r))
+        .then(r => (!r.ok && b.gs ? put(noGs(noC(b))) : r))
+        .then(r => (r.ok ? 0 : r.status), () => -1);
     },
     removeRes(k) { fetch(`${DB}/results/${k}.json`, { method: "DELETE" }).catch(() => {}); },
+    sendSheet(k, a) {
+      return fetch(`${DB}/sheets/${k}.json`, { method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ a, t: { ".sv": "timestamp" } }) }).then(r => (r.ok ? 0 : r.status), () => -1);
+    },
+    // trả về { a, t } | null (chưa có); lỗi thì reject với mã HTTP
+    getSheet(k) { return fetch(`${DB}/sheets/${k}.json`).then(r => (r.ok ? r.json() : Promise.reject(r.status))); },
+    removeSheet(k) { fetch(`${DB}/sheets/${k}.json`, { method: "DELETE" }).catch(() => {}); },
     close() { if (es) es.close(); if (esRes) esRes.close(); es = esRes = null; },
   };
 
@@ -284,7 +297,6 @@
         else if (m.type === "res") { local.readRes(); board(); }
       };
       local.readRes();
-      prune();
       bc.postMessage({ type: "hello" });
       status = "local";
       setTimeout(() => { diff(); ready = true; render(); }, 300);
@@ -300,6 +312,11 @@
     },
     sendRes(k, b) { local.writeRes(o => { o[k] = { ...b, t: Date.now() }; }); return Promise.resolve(0); },
     removeRes(k) { local.writeRes(o => { delete o[k]; }); },
+    sheets() { try { return JSON.parse(localStorage.getItem(KEY_SHEETS) || "{}") || {}; } catch (e) { return {}; } },
+    putSheets(o) { try { localStorage.setItem(KEY_SHEETS, JSON.stringify(o)); return 0; } catch (e) { return -1; } },
+    sendSheet(k, a) { const o = local.sheets(); o[k] = { a, t: Date.now() }; return Promise.resolve(local.putSheets(o)); },
+    getSheet(k) { return Promise.resolve(local.sheets()[k] || null); },
+    removeSheet(k) { const o = local.sheets(); delete o[k]; local.putSheets(o); },
     close() { if (bc) bc.close(); bc = null; },
   };
   const net = DB ? fb : local;
@@ -317,20 +334,40 @@
   // Vừa nộp bài (hoặc đổi tên khi đang ở trang kết quả): lưu vào /results một lần, không gửi lại mỗi nhịp tim
   function saveResult() {
     if (room !== "exam" || !mine.f || !mine.w || !myName || resDenied) return;
-    const b = { n: myName, w: mine.w, st: mine.st, qn: mine.qn, p: mine.p };
+    const key = resKey(myId, mine.w);
+    // lần nộp mới (mã khác lần đã đếm): số lần = lớn nhất của bản trên máy chủ và bản đếm ở máy này, cộng 1.
+    // Đổi tên / vẽ lại trang kết quả của cùng lần nộp thì giữ nguyên số lần.
+    if (mySid && mySid !== countedSid) {
+      countedSid = mySid;
+      let local = {};
+      try { local = JSON.parse(localStorage.getItem(KEY_COUNT) || "{}") || {}; } catch (e) { /* hỏng thì đếm lại */ }
+      const prev = results[key] ? Math.max(1, int(results[key].c, 9999)) : 0;
+      myC = Math.min(9999, Math.max(prev, int(local[mine.w], 9999)) + 1);
+      local[mine.w] = myC;
+      try { localStorage.setItem(KEY_COUNT, JSON.stringify(local)); } catch (e) { /* chế độ riêng tư */ }
+    }
+    // bài làm: gửi một lần cho mỗi lần nộp (không gửi lại khi đổi tên); lỗi tạm thì nhịp tim sau thử lại
+    if (mySheet && mySid && sheetSid !== mySid && !sheetDenied) {
+      const sid = sheetSid = mySid;
+      net.sendSheet(key, mySheet).then(code => {
+        if (code === 401 || code === 403) sheetDenied = true;   // luật Firebase chưa có /sheets
+        else if (code && sheetSid === sid) sheetSid = 0;
+      });
+    }
+    const b = { n: myName, w: mine.w, st: mine.st, qn: mine.qn, p: mine.p, c: myC };
     if (mine.gs) b.gs = mine.gs;
     const sig = JSON.stringify(b);
     if (sig === lastRes) return;
     lastRes = sig;
-    net.sendRes(resKey(myId, mine.w), b).then(code => {
+    net.sendRes(key, b).then(code => {
       if (code === 401 || code === 403) resDenied = true;   // luật Firebase chưa có /results
       else if (code) lastRes = "";                           // lỗi tạm: nhịp tim sau thử lại
     });
   }
   // "Ẩn mình": xoá luôn các bài đã nộp của mình
   function dropResults() {
-    for (const k of Object.keys(results)) if (k.startsWith(myId + "-")) net.removeRes(k);
-    lastRes = "";
+    for (const k of Object.keys(results)) if (k.startsWith(myId + "-")) { net.removeRes(k); net.removeSheet(k); }
+    lastRes = ""; sheetSid = 0;
   }
   // ---------- nhiều tab của cùng một người ----------
   function claim() {
@@ -362,6 +399,10 @@
     clearTimeout(lingerTimer);
     const next = norm(s || {}), moved = !active || r !== room || JSON.stringify(next) !== JSON.stringify(mine);
     room = r; mine = next;
+    if (next.f && s.sid) {                  // mã lần nộp: chỉ dùng ở máy này, không gửi đi
+      mySid = s.sid;
+      mySheet = typeof s.an === "string" && s.an.length <= SHEET_MAX ? s.an : "";
+    }
     if (!active) {
       claim();
       active = true; ready = false; peers = {}; results = {}; known.clear();
@@ -382,6 +423,7 @@
       clearTimeout(beatTimer); clearInterval(tickTimer);
       document.querySelectorAll(".on-toasts").forEach(b => b.remove());
       opened.clear();
+      closeSheet();
       board();
     }, LINGER);
   }
@@ -455,7 +497,7 @@
   // ---------- bảng theo dõi (cột bên phải của tab Thi thử) ----------
   // Một <aside class="on-board"> thêm vào .layout (cột thứ ba); .layout.on-with-board đổi lưới thành 3 cột.
   // Bấm tên một người đã nộp: mở ra kết quả theo phần và các câu sai (dữ liệu gs của họ).
-  const opened = new Set();                // id những người đang mở chi tiết
+  const opened = new Set();                // khoá đang mở chi tiết: "u:<mã người>" (một người) hoặc khoá bài nộp (một đề)
   // Hình pixel nhỏ (cúp, huy chương, bút, đúng / sai) theo phong cách Đấu trường: mỗi chữ cái là một màu, "." trong suốt.
   // Vẽ một lần ra canvas rồi dùng data URL, phóng to bằng CSS image-rendering: pixelated.
   const PX_ART = {
@@ -481,47 +523,150 @@
     const r = PX_ART[name];
     return `<img class="on-px" src="${pxCache[name]}" width="${r[0].length * k}" height="${r.length * k}" alt="${esc(title || "")}"${title ? "" : ' aria-hidden="true"'}>`;
   }
-  // Các dòng của bảng: bài đã nộp từ 0h hôm nay (từ /results, mỗi người mỗi đề một dòng) + người đang online
-  // chưa nộp. Người online đã nộp mà /results chưa có (luật cũ, mất mạng) vẫn hiện từ mục online của họ.
+  // Các dòng của bảng: mỗi người một dòng, gom mọi đề người đó đã nộp (từ /results, mỗi đề giữ lần nộp mới nhất
+  // và số lần nộp c) + người đang online. Người online đã nộp mà /results chưa có (luật cũ, mất mạng) vẫn có đề
+  // đó từ mục online của họ.
   function rankList() {
-    const since = dayStart(), on = new Set(), rows = [];
-    const online = alive("exam");
-    if (myName && room === "exam") online.push({ id: myId, n: myName, r: room, me: true, ...mine });
-    for (const p of online) on.add(p.id);
+    const online = alive("exam"), by = new Map();
+    if (myName && room === "exam") online.push({ id: myId, n: myName, r: room, me: true, ...mine, t: now(), c: myC });
+    const user = id => {
+      if (!by.has(id)) by.set(id, { id, n: "", key: "u:" + id, me: id === myId, on: false, now: null, ex: [] });
+      return by.get(id);
+    };
     for (const k in results) {
-      const r = validRes(results[k]), id = k.split("-")[0];
-      if (r && r.t >= since) rows.push({ ...r, key: k, id, me: id === myId, on: on.has(id) });
+      const r = validRes(results[k]);
+      if (r) user(k.split("-")[0]).ex.push({ ...r, key: k });
     }
-    const have = new Set(rows.map(r => r.key));
     for (const p of online) {
-      const key = p.f ? resKey(p.id, p.w) : p.id;
-      // đang xem lại / mở lại trang giới thiệu của đề đã nộp (chưa làm câu nào): dòng kết quả đã đủ
-      if (!p.f && !p.q && p.w && have.has(resKey(p.id, p.w))) continue;
-      if (!have.has(key)) rows.push({ ...p, key, me: p.id === myId, on: true });
+      const u = user(p.id);
+      u.on = true; u.n = p.n;
+      if (p.f) {
+        const key = resKey(p.id, p.w);
+        if (!u.ex.some(e => e.key === key)) u.ex.push({ ...p, key, c: p.me ? myC : 1 });
+      } else if (p.q) u.now = p;
     }
-    const pct = p => (p.qn ? p.st / p.qn : 0);
-    const tier = p => (p.f ? 0 : p.q ? 1 : 2);
-    return rows.sort((a, b) => tier(a) - tier(b) || (a.f ? pct(b) - pct(a) || b.st - a.st : b.q - a.q) || a.n.localeCompare(b.n, "vi"));
+    const pct = e => (e && e.qn ? e.st / e.qn : 0);
+    const list = [...by.values()].filter(u => u.ex.length || u.on);
+    for (const u of list) {
+      u.ex.sort((x, y) => y.t - x.t);
+      u.last = u.ex[0] || null;
+      if (!u.n) u.n = u.last.n;              // đã thoát: lấy tên ở bài nộp mới nhất
+      u.tries = u.ex.reduce((s, e) => s + (e.c || 1), 0);
+    }
+    const tier = u => (u.last ? 0 : u.now ? 1 : 2);
+    return list.sort((x, y) => tier(x) - tier(y)
+      || (x.last ? pct(y.last) - pct(x.last) || y.last.st - x.last.st || y.tries - x.tries : (y.now ? y.now.q : 0) - (x.now ? x.now.q : 0))
+      || x.n.localeCompare(y.n, "vi"));
   }
-  function boardRow(p, rank) {
-    const open = opened.has(p.key);
-    const medal = p.f ? (rank < 3 ? px("m" + (rank + 1), `Hạng ${rank + 1}`, 3) : `${rank + 1}`) : p.q ? px("pen", "Đang làm", 3) : "·";
-    // thanh kiểu thanh máu: đã nộp = tỉ lệ đúng (xanh đạt / đỏ chưa đạt), đang làm = tiến độ câu
-    const pct = p.qn ? Math.round((p.f ? p.st : p.q) / p.qn * 100) : 0;
-    const bar = p.f || p.q ? `<span class="on-b-bar ${p.f ? (p.p ? "ok" : "bad") : "go"}" aria-hidden="true"><i style="width:${pct}%"></i></span>` : "";
-    const groups = p.f ? parseGs(p.gs) : [];
-    const detail = !open ? "" : p.f
-      ? `<div class="on-b-detail">${groups.length ? groups.map(g => `<div class="on-b-g"><div class="on-b-gh"><span>${esc(g.title)}</span>
-            <b class="${g.right < g.total ? "bad" : "ok"}">${g.right}/${g.total}</b></div>
-            ${g.wrong.length ? `<div class="on-b-wr">Sai / bỏ trống (${g.wrong.length}): câu ${g.wrong.join(", ")}</div>` : `<div class="on-b-wr ok">Đúng hết ✓</div>`}</div>`).join("")
-          : `<p class="muted">Không có chi tiết theo phần.</p>`}</div>`
-      : `<div class="on-b-detail muted">${p.q ? `Chưa nộp bài, đang làm câu ${p.q}/${p.qn}.` : "Chưa bắt đầu làm bài."} Nộp xong mới xem được câu sai.</div>`;
-    return `<li class="${p.me ? "me" : ""} ${p.f ? (p.p ? "pass" : "fail") : ""}">
-      <button type="button" class="on-b-row" data-board="${esc(p.key)}" aria-expanded="${open}">
+  const groupsHtml = e => {
+    const groups = parseGs(e.gs);
+    return groups.length ? groups.map(g => `<div class="on-b-g"><div class="on-b-gh"><span>${esc(g.title)}</span>
+        <b class="${g.right < g.total ? "bad" : "ok"}">${g.right}/${g.total}</b></div>
+        ${g.wrong.length ? `<div class="on-b-wr">Sai / bỏ trống (${g.wrong.length}): câu ${g.wrong.join(", ")}</div>` : `<div class="on-b-wr ok">Đúng hết ✓</div>`}</div>`).join("")
+      : `<p class="muted">Không có chi tiết theo phần.</p>`;
+  };
+  // một đề trong phần chi tiết của một người: điểm lần nộp mới nhất, số lần nộp; bấm để xem theo phần
+  function examRow(u, e) {
+    const open = opened.has(e.key);
+    return `<div class="on-b-ex ${e.p ? "pass" : "fail"}">
+      <button type="button" class="on-b-exh" data-board="${esc(e.key)}" aria-expanded="${open}">
+        <span class="on-b-exw">${esc(e.w)}<small>${e.c > 1 ? `${e.c} lần nộp` : "1 lần nộp"} · lần cuối ${esc(ago(e.t))}</small></span>
+        <span class="on-b-exs">${e.st}/${e.qn}<small>${px(e.p ? "ok" : "no")} ${e.p ? "Đạt" : "Chưa đạt"}</small></span>
+      </button>${open ? `<div class="on-b-exd"><button type="button" class="on-b-sheet" data-sheet="${esc(e.key)}">${px("pen")} Xem bài làm</button>${groupsHtml(e)}</div>` : ""}</div>`;
+  }
+  function boardRow(u, rank) {
+    const open = opened.has(u.key), e = u.last, nw = u.now;
+    const medal = e ? (rank < 3 ? px("m" + (rank + 1), `Hạng ${rank + 1}`, 3) : `${rank + 1}`) : nw ? px("pen", "Đang làm", 3) : "·";
+    // thanh kiểu thanh máu: có bài nộp = tỉ lệ đúng lần nộp mới nhất (xanh đạt / đỏ chưa đạt), chưa có = tiến độ câu
+    const pct = e ? (e.qn ? Math.round(e.st / e.qn * 100) : 0) : nw && nw.qn ? Math.round(nw.q / nw.qn * 100) : 0;
+    const bar = e || nw ? `<span class="on-b-bar ${e ? (e.p ? "ok" : "bad") : "go"}" aria-hidden="true"><i style="width:${pct}%"></i></span>` : "";
+    const lines = [];
+    if (e) lines.push(`Lần cuối: ${esc(e.w)} · ${u.on ? "đang online" : esc(ago(e.t))}`, `${u.ex.length} đề · ${u.tries} lần nộp`);
+    if (nw) lines.push(`${px("pen")} Đang làm ${esc(nw.w)}: câu ${nw.q}/${nw.qn}`);
+    if (!e && !nw) lines.push("Đang chọn đề");
+    const detail = !open ? "" : `<div class="on-b-detail">
+      ${nw ? `<p class="on-b-now">Đang làm ${esc(nw.w)}, câu ${nw.q}/${nw.qn}. Nộp xong mới xem được câu sai.</p>` : ""}
+      ${u.ex.length ? u.ex.map(x => examRow(u, x)).join("") : `<p class="muted">Chưa nộp đề nào.</p>`}</div>`;
+    return `<li class="${u.me ? "me" : ""} ${e ? (e.p ? "pass" : "fail") : ""}">
+      <button type="button" class="on-b-row" data-board="${esc(u.key)}" aria-expanded="${open}">
         <span class="on-b-rank">${medal}</span>
-        <span class="on-b-who">${dot(p)}<b>${esc(p.n)}</b>${p.me ? ' <span class="muted">(bạn)</span>' : ""}<small>${esc(p.w || "Đang chọn đề")}${p.f ? ` · ${p.on ? "đang online" : esc(ago(p.t))}` : ""}</small>${bar}</span>
-        <span class="on-b-stat">${p.f ? `${p.st}/${p.qn}<small>${px(p.p ? "ok" : "no")} ${p.p ? "Đạt" : "Chưa đạt"}</small>` : p.q ? `${p.q}/${p.qn}<small>đang làm</small>` : "—"}</span>
+        <span class="on-b-who">${dot(u)}<b>${esc(u.n)}</b>${u.me ? ' <span class="muted">(bạn)</span>' : ""}${lines.map(l => `<small>${l}</small>`).join("")}${bar}</span>
+        <span class="on-b-stat">${e ? `${e.st}/${e.qn}<small>${px(e.p ? "ok" : "no")} ${e.p ? "Đạt" : "Chưa đạt"}</small>` : nw ? `${nw.q}/${nw.qn}<small>đang làm</small>` : "—"}</span>
       </button>${detail}</li>`;
+  }
+  // ---------- xem bài làm của một lần nộp ----------
+  // Mở hộp thoại, tải /sheets/<khoá>, nhờ app.js giải chuỗi thành câu hỏi (window.HTB_DECODE_SHEET), rồi vẽ.
+  // Mọi chữ là dữ liệu người khác gửi hoặc ngân hàng câu: luôn esc; `code` chỉ thêm sau khi đã esc.
+  let sheetView = null;                    // { key, who, w, st, qn, p, items, only, back } của hộp đang mở
+  const sheetTxt = (s, rich) => { const t = esc(String(s == null ? "" : s)); return rich ? t.replace(/`([^`]+)`/g, "<code>$1</code>") : t; };
+  function closeSheet() {
+    const bg = document.querySelector(".on-sheet-bg");
+    if (bg) bg.remove();
+    const back = sheetView && sheetView.back;
+    sheetView = null;
+    removeEventListener("keydown", sheetKey, true);
+    if (back && back.isConnected) back.focus({ preventScroll: true });
+  }
+  function sheetKey(e) { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); closeSheet(); } }
+  function paintSheet(msg) {
+    const v = sheetView, bg = document.querySelector(".on-sheet-bg");
+    if (!v || !bg) return;
+    const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+    const items = (v.items || []).map((q, k) => ({ q, k, ok: same(q.pick, q.ok) }));
+    const wrong = items.filter(x => !x.ok).length, shown = v.only ? items.filter(x => !x.ok) : items;
+    const head = `<div class="on-sheet-head"><div><b>📝 Bài làm của ${esc(v.who)}</b>
+        <div class="muted">${esc(v.w)} · ${v.st}/${v.qn} đúng · ${v.p ? "✅ Đạt" : "❌ Chưa đạt"}</div></div>
+        <button type="button" class="btn on-sheet-x" aria-label="Đóng">✕</button></div>`;
+    const body = msg ? `<p class="muted on-sheet-msg">${msg}</p>` : `
+      <div class="exam-filter" role="group" aria-label="Lọc câu">
+        <button type="button" class="chip-btn ${v.only ? "" : "on"}" data-only="0" aria-pressed="${!v.only}">Tất cả (${items.length})</button>
+        <button type="button" class="chip-btn ${v.only ? "on" : ""}" data-only="1" aria-pressed="${!!v.only}">Sai / bỏ trống (${wrong})</button></div>
+      <ol class="exam-review">${shown.map(({ q, k, ok }) => `<li class="${ok ? "ok" : q.pick.length ? "bad" : "bad skip"}">
+        <div class="step-top"><b>${ok ? "✓" : q.pick.length ? "✕" : "○"} Câu ${k + 1}</b>${q.tag ? `<span class="muted">${esc(q.tag)}</span>` : ""}</div>
+        <p class="exam-prompt">${sheetTxt(q.prompt, q.rich)}</p>
+        <div class="quiz-options">${q.opts.map((o, i) => `<div class="opt ${q.code ? "code" : ""} ${q.ok.includes(i) ? "right" : q.pick.includes(i) ? "wrong" : ""}">
+          <span class="key">${"ABCDEFGH"[i] || i + 1}</span><span class="t">${sheetTxt(o, q.rich)}${q.pick.includes(i) ? ` <i class="mine">← ${esc(v.who)} chọn</i>` : ""}${q.why && q.why[i] ? `<span class="why">${sheetTxt(q.why[i], q.rich)}</span>` : ""}</span></div>`).join("")}</div>
+        ${q.pick.length ? "" : `<p class="muted">Bỏ trống câu này.</p>`}
+        ${q.explain ? `<p class="takeaway ${ok ? "ok" : "bad"}">💡 ${sheetTxt(q.explain, q.rich)}</p>` : ""}</li>`).join("")}</ol>
+      ${v.only && !wrong ? `<p class="muted on-sheet-msg">Không có câu sai nào 🎉</p>` : ""}`;
+    bg.querySelector(".on-sheet").innerHTML = head + body;
+  }
+  function openSheet(key, back) {
+    const u = rankList().find(x => x.ex.some(e => e.key === key)), e = u && u.ex.find(x => x.key === key);
+    if (!e) return;
+    closeSheet();
+    sheetView = { key, who: u.n, w: e.w, st: e.st, qn: e.qn, p: e.p, items: null, only: false, back };
+    const bg = document.createElement("div");
+    bg.className = "on-sheet-bg";
+    bg.innerHTML = `<div class="on-sheet" role="dialog" aria-modal="true" aria-label="Bài làm của ${esc(u.n)}"></div>`;
+    bg.addEventListener("click", ev => {
+      if (ev.target === bg || ev.target.closest(".on-sheet-x")) return closeSheet();
+      const f = ev.target.closest("[data-only]");
+      if (f && sheetView) { sheetView.only = f.dataset.only === "1"; paintSheet(); }
+    });
+    document.body.appendChild(bg);
+    addEventListener("keydown", sheetKey, true);
+    paintSheet("Đang tải bài làm…");
+    bg.querySelector(".on-sheet-x").focus();
+    const mine = sheetView;
+    net.getSheet(key).then(async d => {
+      if (sheetView !== mine) return;
+      const a = d && typeof d.a === "string" ? d.a.slice(0, SHEET_MAX) : "";
+      if (!a) return paintSheet("Chưa có bài làm cho lần nộp này: bài nộp trước khi có tính năng xem bài làm, hoặc từ trình duyệt chưa cập nhật trang.");
+      if (typeof window.HTB_DECODE_SHEET !== "function") return paintSheet("Không đọc được bài làm.");
+      const items = await window.HTB_DECODE_SHEET(a);
+      if (sheetView !== mine) return;
+      if (!items || !items.length) return paintSheet("Không đọc được bài làm (có thể ngân hàng câu đã thay đổi).");
+      mine.items = items;
+      paintSheet();
+      const x = document.querySelector(".on-sheet-x");
+      if (x) x.focus({ preventScroll: true });
+    }).catch(code => {
+      if (sheetView !== mine) return;
+      paintSheet(code === 401 || code === 403
+        ? "Database chưa bật nhánh /sheets (xem luật Firebase trong README), nên chưa xem được bài làm."
+        : "Không tải được bài làm. Kiểm tra mạng rồi thử lại.");
+    });
   }
   function board() {
     const layout = document.querySelector(".layout");
@@ -536,6 +681,8 @@
       el.className = "on-board";
       el.setAttribute("aria-label", "Bảng theo dõi người đang thi");
       el.addEventListener("click", e => {
+        const sh = e.target.closest("[data-sheet]");
+        if (sh) return openSheet(sh.dataset.sheet, sh);
         const b = e.target.closest("[data-board]");
         if (!b) return;
         const id = b.dataset.board;
@@ -547,12 +694,13 @@
       layout.appendChild(el);
       layout.classList.add("on-with-board");
     }
-    const list = rankList(), done = list.filter(p => p.f).length;
-    for (const k of [...opened]) if (!list.some(p => p.key === k)) opened.delete(k);
-    const live = new Set(list.filter(p => p.on).map(p => p.id)).size;
-    el.innerHTML = `<div class="on-b-head"><b class="on-b-title">${px("cup")} Bảng theo dõi</b><span class="muted">${live} đang online · ${done} bài nộp hôm nay</span></div>
+    const list = rankList(), keys = new Set();
+    for (const u of list) { keys.add(u.key); for (const e of u.ex) keys.add(e.key); }
+    for (const k of [...opened]) if (!keys.has(k)) opened.delete(k);
+    const live = list.filter(u => u.on).length, done = list.filter(u => u.last).length;
+    el.innerHTML = `<div class="on-b-head"><b class="on-b-title">${px("cup")} Bảng theo dõi</b><span class="muted">${done} người đã thi · ${live} đang online</span></div>
       ${list.length ? `<ol class="on-b-list">${list.map((p, i) => boardRow(p, i)).join("")}</ol>
-        <p class="muted on-b-note">Bấm vào tên để xem kết quả theo phần và các câu sai (sau khi người đó nộp bài). Bảng xoá lúc 0h mỗi ngày.</p>`
+        <p class="muted on-b-note">Xếp theo điểm lần nộp mới nhất. Bấm vào tên để xem từng đề người đó đã thi: điểm lần cuối, số lần nộp; bấm tiếp vào đề để xem kết quả theo phần và các câu sai.</p>`
         : `<p class="muted on-b-note">Chưa có ai. Nhập tên ở ô “Ai đang thi” để vào bảng.</p>`}`;
   }
   function compactHtml(v) {

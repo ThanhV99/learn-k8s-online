@@ -91,6 +91,18 @@ li.fail .on-b-stat small { color: #ff8b7d; font-weight: 700; }
 .on-b-wr { margin-top: 2px; color: var(--px-dim); }
 .on-b-wr.ok { color: #7fd46c; }
 .on-b-note { margin: 10px 2px 0; font-size: 11px; }
+.on-b-now { color: #8fa3e6; }
+.on-b-ex { margin-top: 5px; background: var(--px-row); border: 1px solid #3a3150; }
+.on-b-ex.pass { border-left: 3px solid #7fd46c; } .on-b-ex.fail { border-left: 3px solid #ff8b7d; }
+.on-b-exh { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 5px 7px;
+  background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.on-b-exh:hover, .on-b-exh[aria-expanded="true"] { background: #352d4d; }
+.on-b-exh:focus-visible { outline: 2px solid var(--px-gold); outline-offset: -2px; }
+.on-b-exw { min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
+.on-b-exs { text-align: right; white-space: nowrap; font-weight: 800; color: var(--px-gold); font-variant-numeric: tabular-nums; }
+.on-b-exw small, .on-b-exs small { display: block; font-size: 10px; font-weight: 400; color: var(--px-dim); }
+.on-b-ex.pass .on-b-exs small { color: #7fd46c; } .on-b-ex.fail .on-b-exs small { color: #ff8b7d; }
+.on-b-exd { padding: 0 7px 6px; }
 @media (prefers-reduced-motion: no-preference) {
   .on-b-list li:nth-child(1).pass .on-b-rank .on-px { animation: on-px-bob 1.2s steps(2) infinite; }
 }
@@ -108,3 +120,22 @@ li.fail .on-b-stat small { color: #ff8b7d; font-weight: 700; }
 @media (min-width: 1280px) {
   .on-with-board .on-panel[data-room="exam"] .on-list, .on-with-board .on-panel[data-room="exam"] .on-empty { display: none; }
 }
+
+/* nút "Xem bài làm" trong chi tiết một đề của bảng theo dõi */
+.on-b-sheet { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; padding: 4px 8px; font: inherit; font-size: 11px; font-weight: 800;
+  color: var(--px-pop-ink, #321c10); background: var(--px-gold, #ffcd8f); border: 2px solid #0a090e; box-shadow: 2px 2px 0 #0a090e; cursor: pointer; }
+.on-b-sheet:hover { filter: brightness(1.08); }
+.on-b-sheet:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 #0a090e; }
+.on-b-sheet:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+
+/* hộp xem bài làm của người khác: giao diện giống phần "Xem lại bài" của trang kết quả */
+.on-sheet-bg { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(10, 9, 14, .55); }
+.on-sheet { width: min(880px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 0 20px 20px; color: var(--text);
+  background: var(--bg); border: 2px solid var(--ink-edge); border-radius: 14px; box-shadow: 6px 6px 0 var(--ink-edge); }
+.on-sheet-head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+  margin: 0 -20px 12px; padding: 14px 20px 10px; background: var(--bg); border-bottom: 2px dashed var(--line-strong); }
+.on-sheet-head b { font-size: 15px; }
+.on-sheet-head .muted { font-size: 12.5px; margin-top: 2px; }
+.on-sheet-x { flex: none; }
+.on-sheet-msg { margin: 18px 0; }
+.on-sheet .exam-review { margin-top: 12px; }

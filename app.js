@@ -1386,6 +1386,7 @@
     exam.used = Math.min(exam.sec, Math.round((Date.now() - exam.started) / 1000));
     exam.timeout = force;
     scoreExam();
+    exam.sid = Date.now();   // mã lần nộp: bảng theo dõi đếm số lần nộp mỗi đề theo mã này (không gửi đi)
     saveLast();
     renderResults();
     window.scrollTo({ top: 0 });
@@ -1491,6 +1492,50 @@
   });
 
   // ---------- kết quả ----------
+  // Bài làm gửi lên /sheets sau khi nộp. KCNA: "k|id,thứ tự đáp án,đáp án chọn;…" (chữ lấy lại từ ngân hàng câu,
+  // nên xem được cả VI / EN và giải thích). Đề theo chủ đề sinh ngẫu nhiên nên gửi nguyên chữ:
+  // "t|" + JSON [[câu, [đáp án…], các chỉ số đúng, các chỉ số đã chọn, code?, tên bài], …]. Chỉ số là chữ số (≤ 8 đáp án).
+  const SHEET_MAX = 20000, clip = (s, n) => String(s == null ? "" : s).slice(0, n);
+  function packSheet() {
+    const pick = k => (exam.ans[k] || []).join("");
+    if (exam.qs.every(q => q.bank)) return "k|" + exam.qs.map((q, k) => `${q.id},${q.order.join("")},${pick(k)}`).join(";");
+    let lim = 400;
+    for (;;) {   // quá dài thì cắt bớt chữ cho vừa giới hạn của database
+      const s = "t|" + JSON.stringify(exam.qs.map((q, k) => [clip(q.prompt, lim), q.options.map(o => clip(o.t, lim / 2)),
+        q.options.map((o, i) => (o.ok ? i : "")).join(""), pick(k), q.code ? 1 : 0, clip(q.group, 60)]));
+      if (s.length <= SHEET_MAX || lim < 40) return s.length <= SHEET_MAX ? s : "";
+      lim = Math.floor(lim * .7);
+    }
+  }
+  // Giải bài làm của người khác (dữ liệu không tin cậy) thành [{prompt, opts, ok, pick, why?, explain?, tag, rich, code}]
+  const digits = (s, n) => [...new Set(String(s || "").replace(/[^0-7]/g, "").split("").map(Number))].filter(i => i < n);
+  window.HTB_DECODE_SHEET = async a => {
+    a = String(a || "");
+    try {
+      if (a.startsWith("k|")) {
+        if (!KCNA) return null;
+        await Promise.all(loadKcna());
+        return a.slice(2).split(";").slice(0, 200).map(part => {
+          const [id, ord, pk] = part.split(","), b = kcnaById(id);
+          if (!b) return { prompt: uiLang === "en" ? "(This question was removed from the bank.)" : "(Câu này đã bị xoá khỏi ngân hàng câu.)", opts: [], ok: [], pick: [] };
+          let order = digits(ord, b.opts.length);
+          if (order.length !== b.opts.length) order = b.opts.map((_, i) => i);
+          const q = kcnaQuestion(b, order), v = view(q);
+          return { prompt: v.prompt, opts: v.opts, why: v.why, explain: v.explain, tag: v.tag, rich: true,
+            ok: q.options.map((o, i) => (o.ok ? i : -1)).filter(i => i >= 0), pick: digits(pk, order.length) };
+        });
+      }
+      if (a.startsWith("t|")) {
+        const arr = JSON.parse(a.slice(2));
+        if (!Array.isArray(arr)) return null;
+        return arr.slice(0, 200).filter(Array.isArray).map(([p, os, ok, pk, code, g]) => {
+          const opts = (Array.isArray(os) ? os : []).slice(0, 8).map(o => clip(o, 400));
+          return { prompt: clip(p, 600), opts, ok: digits(ok, opts.length), pick: digits(pk, opts.length), code: !!code, tag: clip(g, 60), rich: false };
+        });
+      }
+    } catch (e) { /* hỏng: coi như không đọc được */ }
+    return null;
+  };
   function scoreExam() {
     const n = exam.qs.length, ok = exam.qs.map((q, k) => isRight(q, exam.ans[k])), r = ok.filter(Boolean).length;
     exam.result = { ok, r };
@@ -1552,14 +1597,15 @@
         `<button data-q="${k}" class="${rvKind(k)}${flags[k] ? " flag" : ""}" title="${tr("gridQ", k + 1)}">${k + 1}</button>`).join("")}</nav>
       <ol class="exam-review">${idx.map(review).join("")}</ol>`;
     $("#exam-again").onclick = withName(exam.again);
-    // kết quả theo phần cho bảng theo dõi: "tên phần|đúng|tổng|các câu sai" (không gửi đáp án đã chọn)
+    // kết quả theo phần cho bảng theo dõi: "tên phần|đúng|tổng|các câu sai"
     const gs = exam.groups.map(g => {
       const ks = exam.qs.map((q, k) => q.group === g.id ? k : -1).filter(k => k >= 0);
       const title = String(val(g.title)).replace(/[|;]/g, "/").slice(0, 40);
       return ks.length ? `${title}|${ks.filter(k => ok[k]).length}|${ks.length}|${ks.filter(k => !ok[k]).map(k => k + 1).join(" ")}` : "";
     }).filter(Boolean).join(";");
-    // xem lại bài cũ: chỉ báo "đang xem đề", không gửi lại kết quả như bài vừa nộp
-    examOnline(exam.past ? { w: exam.label } : { w: exam.label, f: 1, st: r, qn: n, p: pass ? 1 : 0, gs }, [examPanel]);
+    // xem lại bài cũ: chỉ báo "đang xem đề", không gửi lại kết quả như bài vừa nộp.
+    // an = bài làm (câu + đáp án đã chọn), chỉ gửi sau khi nộp để người khác bấm "Xem bài làm" trên bảng theo dõi
+    examOnline(exam.past ? { w: exam.label } : { w: exam.label, f: 1, st: r, qn: n, p: pass ? 1 : 0, gs, sid: exam.sid, an: packSheet() }, [examPanel]);
     if (figObserver) document.querySelectorAll("#browse .exam-fig svg").forEach(s => figObserver.observe(s));
     else document.querySelectorAll("#browse .exam-fig svg").forEach(playFig);
     const match = (f, li) => f === "all" || (f === "wrong" ? li.matches(".bad:not(.skip)") : f === "skip" ? li.matches(".skip")
