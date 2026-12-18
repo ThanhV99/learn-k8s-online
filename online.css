@@ -127,6 +127,18 @@ li.fail .on-b-stat small { color: #ff8b7d; font-weight: 700; }
 .on-b-list li.off:hover, .on-b-list li.off:focus-within { opacity: 1; }
 .acc-form .btn, .acc-ask .btn.go { min-width: 0; flex: 0 0 auto; }
 /* bảng theo dõi: các câu sai của một người (câu hỏi, đáp án đã chọn, đáp án đúng) */
+.on-b-now { color: #8fa3e6; margin: 4px 0; }
+.on-b-ex { margin-top: 5px; background: var(--px-row); border: 1px solid #3a3150; }
+.on-b-ex.pass { border-left: 3px solid #7fd46c; } .on-b-ex.fail { border-left: 3px solid #ff8b7d; }
+.on-b-exh { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 5px 7px;
+  background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.on-b-exh:hover, .on-b-exh[aria-expanded="true"] { background: #352d4d; }
+.on-b-exh:focus-visible { outline: 2px solid var(--px-gold); outline-offset: -2px; }
+.on-b-exw { min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
+.on-b-exs { text-align: right; white-space: nowrap; font-weight: 800; color: var(--px-gold); font-variant-numeric: tabular-nums; }
+.on-b-exw small, .on-b-exs small { display: block; font-size: 10px; font-weight: 400; color: var(--px-dim); }
+.on-b-ex.pass .on-b-exs small { color: #7fd46c; } .on-b-ex.fail .on-b-exs small { color: #ff8b7d; }
+.on-b-exd { padding: 0 7px 6px; }
 .on-b-wa { padding: 5px 0 7px; border-top: 1px dashed #4a4060; }
 .on-b-wq { margin-top: 6px; padding: 5px 6px; background: var(--px-row); border-left: 2px solid #4a4060; }
 .on-b-wqq { color: var(--px-ink); overflow-wrap: anywhere; }

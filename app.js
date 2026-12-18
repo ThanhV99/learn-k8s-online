@@ -1401,6 +1401,7 @@
     exam.used = Math.min(exam.sec, Math.round((Date.now() - exam.started) / 1000));
     exam.timeout = force;
     scoreExam();
+    exam.sid = Date.now();   // mã lần nộp: bảng theo dõi đếm số lần nộp mỗi đề theo mã này (không gửi đi)
     saveLast();
     renderResults();
     window.scrollTo({ top: 0 });
@@ -1584,7 +1585,7 @@
     while (wrong.length && JSON.stringify(wrong).length > WA_MAX) wrong.pop();
     const wa = wrong.length ? JSON.stringify(wrong) : "";
     // xem lại bài cũ: chỉ báo "đang xem đề", không gửi lại kết quả như bài vừa nộp
-    examOnline(exam.past ? { w: exam.label } : { w: exam.label, f: 1, st: r, qn: n, p: pass ? 1 : 0, gs, wa }, [examPanel]);
+    examOnline(exam.past ? { w: exam.label } : { w: exam.label, f: 1, st: r, qn: n, p: pass ? 1 : 0, gs, wa, sid: exam.sid }, [examPanel]);
     if (figObserver) document.querySelectorAll("#browse .exam-fig svg").forEach(s => figObserver.observe(s));
     else document.querySelectorAll("#browse .exam-fig svg").forEach(playFig);
     const match = (f, li) => f === "all" || (f === "wrong" ? li.matches(".bad:not(.skip)") : f === "skip" ? li.matches(".skip")
